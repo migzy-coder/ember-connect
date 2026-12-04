@@ -1,23 +1,35 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowRight } from "lucide-react";
+import { Logo } from "@/components/ember/Logo";
+import { Screen } from "@/components/ember/Screen";
+import { pageHead } from "@/components/ember/meta";
 
-// The home route ships no og:image, so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => pageHead("Welcome", "Ember keeps your ideas and bugs safe until you're back at your computer."),
+  component: Welcome,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+function Welcome() {
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
-    </div>
+    <Screen className="relative overflow-hidden">
+      <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 size-56 rounded-full border-[12px] border-cream/90" />
+      <div className="mt-36 flex flex-col items-center text-center">
+        <Logo size="lg" />
+        <p className="mt-10 text-xl font-semibold leading-snug text-cream">
+          Your Thoughts,
+          <br />
+          Never lost
+        </p>
+      </div>
+      <Link
+        to="/auth"
+        className="mt-auto mb-10 flex items-center justify-between rounded-full bg-cream py-2.5 pl-10 pr-2.5 text-2xl font-bold text-cream-foreground"
+      >
+        GET STARTED
+        <span className="grid size-11 place-items-center rounded-full bg-cream-foreground text-cream">
+          <ArrowRight className="size-6" strokeWidth={3} />
+        </span>
+      </Link>
+    </Screen>
   );
 }

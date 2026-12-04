@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Ember architecture
+- Screens read/write notes only through `notesService` in src/lib/notes-store.ts — swap its implementation for cloud sync without touching UI.
+- Platform-specific APIs (storage, audio, pairing, platform detection) live behind interfaces in src/lib/platform/ — one frontend serves PWA, Tauri (Windows) and Capacitor (Android/iOS).
+- iPhone support is a manifest-only installable web app (no service worker) — avoids stale caches in previews.
