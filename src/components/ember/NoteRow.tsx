@@ -1,0 +1,73 @@
+import { Link } from "@tanstack/react-router";
+import { Archive, Check } from "lucide-react";
+import { animate, motion, useMotionValue, useTransform, type PanInfo } from "motion/react";
+import { formatWhen, notesService, type Note } from "@/lib/notes-store";
+import { haptic } from "@/lib/platform";
+import { spring } from "@/lib/motion";
+import { typeLabel } from "./NoteBadges";
+import { TypeDot } from "./TypeDot";
+
+/** List row: swipe right to complete, left to archive. */
+export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
+  const x = useMotionValue(0);
+  const doneOpacity = useTransform(x, [0, 80], [0, 1]);
+  const archOpacity = useTransform(x, [-80, 0], [1, 0]);
+  let dragged = false;
+
+  const onDragEnd = (_: unknown, info: PanInfo) => {
+    const dx = info.offset.x;
+    if (dx > 90) {
+      haptic("success");
+      notesService.update(note.id, { status: note.status === "completed" ? "active" : "completed" });
+    } else if (dx < -90) {
+      haptic("success");
+      notesService.update(note.id, { status: note.status === "archived" ? "active" : "archived" });
+    }
+    void animate(x, 0, spring.snappy);
+  };
+
+  const preview = note.body && note.body !== note.title ? note.body : "";
+  const done = note.status === "completed";
+
+  return (
+    <div className="relative overflow-hidden">
+      <motion.div style={{ opacity: doneOpacity }} className="absolute inset-y-0 left-0 flex items-center gap-2 pl-5 text-sm font-medium text-idea">
+        <Check className="size-5" /> {done ? "Reopen" : "Done"}
+      </motion.div>
+      <motion.div style={{ opacity: archOpacity }} className="absolute inset-y-0 right-0 flex items-center gap-2 pr-5 text-sm font-medium text-muted-foreground">
+        {note.status === "archived" ? "Restore" : "Archive"} <Archive className="size-5" />
+      </motion.div>
+      <motion.div
+        drag="x"
+        dragDirectionLock
+        dragConstraints={{ left: 0, right: 0 }}
+        dragElastic={0.5}
+        style={{ x }}
+        onDragStart={() => (dragged = true)}
+        onDragEnd={onDragEnd}
+        className="relative bg-background"
+      >
+        <Link
+          to="/notes/$id"
+          params={{ id: note.id }}
+          draggable={false}
+          onClick={(e) => {
+            if (dragged) e.preventDefault();
+          }}
+          className="block px-1 py-3.5 transition-opacity active:opacity-60"
+        >
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
+            <p className={done ? "truncate font-semibold text-muted-foreground line-through decoration-1" : "truncate font-semibold"}>{note.title}</p>
+            <span className="shrink-0 text-xs text-muted-foreground">{meta ?? formatWhen(note.createdAt)}</span>
+          </div>
+          {preview && <p className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground">{preview}</p>}
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <TypeDot type={note.type} /> {typeLabel[note.type]}
+            {note.status !== "active" && <span className="capitalize">· {note.status}</span>}
+            {note.audioDataUrl && <span>· Voice</span>}
+          </p>
+        </Link>
+      </motion.div>
+    </div>
+  );
+}
