@@ -1,35 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
+import { motion } from "motion/react";
 import { Logo } from "@/components/ember/Logo";
 import { Screen } from "@/components/ember/Screen";
 import { pageHead } from "@/components/ember/meta";
-
-export const Route = createFileRoute("/")({
-  head: () => pageHead("Welcome", "Ember keeps your ideas and bugs safe until you're back at your computer."),
-  component: Welcome,
-});
-
+export const Route = createFileRoute("/")({ head: () => pageHead("Welcome", "A personal place for the thoughts you want to keep."), component: Welcome });
 function Welcome() {
-  return (
-    <Screen className="relative overflow-hidden">
-      <div aria-hidden className="pointer-events-none absolute -right-20 -top-24 size-56 rounded-full border-[12px] border-cream/90" />
-      <div className="mt-36 flex flex-col items-center text-center">
-        <Logo size="lg" />
-        <p className="mt-10 text-xl font-semibold leading-snug text-cream">
-          Your Thoughts,
-          <br />
-          Never lost
-        </p>
-      </div>
-      <Link
-        to="/auth"
-        className="mt-auto mb-10 flex items-center justify-between rounded-full bg-cream py-2.5 pl-10 pr-2.5 text-2xl font-bold text-cream-foreground"
-      >
-        GET STARTED
-        <span className="grid size-11 place-items-center rounded-full bg-cream-foreground text-cream">
-          <ArrowRight className="size-6" strokeWidth={3} />
-        </span>
-      </Link>
-    </Screen>
-  );
+  return <Screen>
+    <div className="flex flex-1 flex-col justify-center px-2">
+      <Logo size="lg" />
+      <motion.h1 initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.4 }} className="mt-12 text-[42px] font-medium leading-[1.12]">A thought.<br />A spark.<br /><span className="text-sage">A place to keep it.</span></motion.h1>
+      <p className="mt-6 max-w-64 text-base leading-relaxed text-muted-foreground">The ideas that find you deserve somewhere to stay.</p>
+    </div>
+    <Link to="/auth" className="mb-2 flex items-center justify-between rounded-xl bg-primary px-5 py-4 font-semibold text-primary-foreground active:opacity-80">Make room for your thoughts <ArrowRight className="size-5" /></Link>
+    <Link to="/home" className="py-3 text-center text-sm text-muted-foreground">Continue on this device</Link>
+  </Screen>;
 }

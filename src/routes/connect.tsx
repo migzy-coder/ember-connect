@@ -1,70 +1,31 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Laptop, Smartphone } from "lucide-react";
+import { Copy, Laptop, Smartphone } from "lucide-react";
 import { useEffect, useState } from "react";
-import { BackHeader, Screen } from "@/components/ember/Screen";
+import { AnimatePresence, motion } from "motion/react";
+import { LargeTitle, Screen } from "@/components/ember/Screen";
+import { AppMenu } from "@/components/ember/Menu";
+import { Pressable } from "@/components/ember/Pressable";
 import { pageHead } from "@/components/ember/meta";
 import { createPairingCode } from "@/lib/platform";
+import { copyText } from "@/lib/platform/clipboard";
 
-export const Route = createFileRoute("/connect")({
-  head: () => pageHead("Connect to PC", "Pair your phone with Ember on your computer."),
-  component: Connect,
-});
-
+export const Route = createFileRoute("/connect")({ head: () => pageHead("Your devices", "Keep Ember with you on your phone and prepare to connect your PC."), component: Connect });
 function Connect() {
   const [pair, setPair] = useState<{ code: string; expiresAt: number } | null>(null);
   const [left, setLeft] = useState(0);
-
+  const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!pair) return;
-    const t = setInterval(() => {
-      const s = Math.max(0, Math.round((pair.expiresAt - Date.now()) / 1000));
-      setLeft(s);
-      if (s === 0) setPair(null);
-    }, 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => { const seconds = Math.max(0, Math.ceil((pair.expiresAt - Date.now()) / 1000)); setLeft(seconds); if (!seconds) setPair(null); }, 1000);
+    return () => clearInterval(timer);
   }, [pair]);
-
-  const newCode = () => {
-    const p = createPairingCode();
-    setPair(p);
-    setLeft(300);
-  };
-
-  return (
-    <Screen>
-      <BackHeader title="Connect to PC" />
-      <div className="flex items-center justify-center gap-6 py-6 text-cream">
-        <Smartphone className="size-12" />
-        <span className="h-px w-16 border-t-2 border-dashed border-cream/60" />
-        <Laptop className="size-14" />
-      </div>
-      <p className="text-center text-muted-foreground">
-        Open Ember on your computer, choose <span className="text-foreground">Add a phone</span>, and enter this code.
-      </p>
-      <div className="mt-8 rounded-2xl bg-cream p-6 text-center text-cream-foreground">
-        {pair ? (
-          <>
-            <p className="font-mono text-4xl font-bold tracking-[0.3em]">{pair.code}</p>
-            <p className="mt-2 text-sm">Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</p>
-          </>
-        ) : (
-          <p className="text-sm">Get a one-time code to link this phone.</p>
-        )}
-      </div>
-      <button onClick={newCode} className="mt-6 h-13 rounded-full bg-cream text-lg font-bold uppercase text-cream-foreground">
-        {pair ? "New code" : "Get code"}
-      </button>
-      <h2 className="mt-10 mb-3 font-semibold text-foreground">My devices</h2>
-      <div className="flex items-center gap-3 rounded-md bg-surface p-4">
-        <Smartphone className="size-5 text-cream" />
-        <div className="flex-1">
-          <p className="text-sm font-semibold text-foreground">This phone</p>
-          <p className="text-xs text-muted-foreground">Connected · syncing turns on once your PC app is linked</p>
-        </div>
-      </div>
-      <p className="mt-auto pt-10 pb-2 text-center text-xs text-muted-foreground">
-        On iPhone: open Ember in Safari, tap Share, then “Add to Home Screen”.
-      </p>
-    </Screen>
-  );
+  return <Screen tabs>
+    <LargeTitle title="Your devices" subtitle="A thought can travel with you" trailing={<AppMenu />} />
+    <div className="my-10 flex items-center justify-center gap-6 text-sage"><Smartphone className="size-10" strokeWidth={1.2} /><span className="w-12 border-t border-dashed border-border" /><Laptop className="size-13" strokeWidth={1.2} /></div>
+    <h2 className="text-center text-xl font-medium">Phone now. PC next.</h2><p className="mx-auto mt-3 max-w-xs text-center text-sm leading-relaxed text-muted-foreground">Your notes stay on this device. PC pairing will be available once your sync service is connected.</p>
+    <AnimatePresence mode="wait">{pair ? <motion.div key={pair.code} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-7 text-center"><p className="text-xs text-muted-foreground">Preview pairing code</p><p className="mt-2 font-mono text-4xl font-light">{pair.code}</p><p className="mt-2 text-xs text-muted-foreground">Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</p><Pressable aria-label="Copy pairing code" onClick={() => void copyText(pair.code).then((ok) => setCopied(ok))} className="mx-auto mt-2 flex items-center gap-2 py-2 text-sm text-muted-foreground"><Copy className="size-3.5" />{copied ? "Copied" : "Copy"}</Pressable></motion.div> : <motion.div key="none" className="mt-8" />}</AnimatePresence>
+    <Pressable onClick={() => { setPair(createPairingCode()); setLeft(300); setCopied(false); }} className="mx-auto mt-5 rounded-xl bg-secondary px-5 py-3 text-sm font-medium">{pair ? "New preview code" : "Preview pairing"}</Pressable>
+    <h2 className="mt-10 text-lg font-semibold">On this device</h2><div className="mt-3 flex items-center gap-3 border-y border-border py-4"><Smartphone className="size-5 text-muted-foreground" /><div><p className="text-sm font-medium">Ember on your phone</p><p className="mt-0.5 text-xs text-muted-foreground">Local notes · Not syncing</p></div></div>
+    <p className="mt-8 text-xs leading-relaxed text-muted-foreground">On iPhone, open in Safari and choose Share → Add to Home Screen.</p>
+  </Screen>;
 }

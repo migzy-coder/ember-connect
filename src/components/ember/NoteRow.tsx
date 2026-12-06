@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { Archive, Check } from "lucide-react";
 import { animate, motion, useMotionValue, useTransform, type PanInfo } from "motion/react";
@@ -12,7 +13,7 @@ export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
   const x = useMotionValue(0);
   const doneOpacity = useTransform(x, [0, 80], [0, 1]);
   const archOpacity = useTransform(x, [-80, 0], [1, 0]);
-  let dragged = false;
+  const dragged = useRef(false);
 
   const onDragEnd = (_: unknown, info: PanInfo) => {
     const dx = info.offset.x;
@@ -43,22 +44,23 @@ export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
         dragConstraints={{ left: 0, right: 0 }}
         dragElastic={0.5}
         style={{ x }}
-        onDragStart={() => (dragged = true)}
+        onPointerDown={() => (dragged.current = false)}
+        onDragStart={() => (dragged.current = true)}
         onDragEnd={onDragEnd}
-        className="relative bg-background"
+        className="relative touch-pan-y bg-background"
       >
         <Link
           to="/notes/$id"
           params={{ id: note.id }}
           draggable={false}
           onClick={(e) => {
-            if (dragged) e.preventDefault();
+            if (dragged.current) e.preventDefault();
           }}
           className="block px-1 py-3.5 transition-opacity active:opacity-60"
         >
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
             <p className={done ? "truncate font-semibold text-muted-foreground line-through decoration-1" : "truncate font-semibold"}>{note.title}</p>
-            <span className="shrink-0 text-xs text-muted-foreground">{meta ?? formatWhen(note.createdAt)}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{meta ?? formatWhen(note.createdAt).split(" · ")[0]}</span>
           </div>
           {preview && <p className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground">{preview}</p>}
           <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">

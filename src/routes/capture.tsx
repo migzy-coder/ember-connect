@@ -1,171 +1,90 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Bell, Mic, Square, X } from "lucide-react";
+import { Bell, Check, ChevronDown, Mic, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { BackHeader, Screen } from "@/components/ember/Screen";
+import { Screen } from "@/components/ember/Screen";
+import { Pressable } from "@/components/ember/Pressable";
+import { Segmented } from "@/components/ember/Segmented";
+import { Sheet } from "@/components/ember/Sheet";
+import { TypeDot } from "@/components/ember/TypeDot";
 import { typeLabel } from "@/components/ember/NoteBadges";
 import { pageHead } from "@/components/ember/meta";
+import { clearDraft, loadDraft, saveDraft, type Draft } from "@/lib/draft";
 import { guessType, notesService, type NoteType } from "@/lib/notes-store";
-import { createWebRecorder, type AudioRecorder } from "@/lib/platform";
-import { cn } from "@/lib/utils";
+import { haptic } from "@/lib/platform";
+import { useKeyboardHeight } from "@/lib/platform/keyboard";
 
 export const Route = createFileRoute("/capture")({
-  head: () => pageHead("New capture", "Save an idea, a bug or a thought in seconds."),
+  head: () => pageHead("Capture a thought", "A distraction-free space to write, with a draft that stays safe."),
   component: Capture,
 });
 
-const types: NoteType[] = ["idea", "bug", "other"];
-
 function Capture() {
   const navigate = useNavigate();
-  const [text, setText] = useState("");
-  const [picked, setPicked] = useState<NoteType | null>(null);
-  const [remind, setRemind] = useState(false);
-  const [remindAt, setRemindAt] = useState("21:00");
-  const [recState, setRecState] = useState<"idle" | "recording" | "saved" | "failed">("idle");
-  const [seconds, setSeconds] = useState(0);
-  const [audio, setAudio] = useState<string | null>(null);
-  const recRef = useRef<AudioRecorder | null>(null);
-
-  const type = picked ?? guessType(text);
-
+  const [draft, setDraft] = useState<Draft>({ text: "", audio: null, type: null, remindAt: null });
+  const [ready, setReady] = useState(false);
+  const [sheet, setSheet] = useState<"category" | "reminder" | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const keyboard = useKeyboardHeight();
+  const type = draft.type ?? guessType(draft.text);
+  useEffect(() => { setDraft(loadDraft()); setReady(true); }, []);
   useEffect(() => {
-    if (recState !== "recording") return;
-    const t = setInterval(() => setSeconds((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [recState]);
-
-  const startRec = async () => {
-    try {
-      recRef.current = createWebRecorder();
-      await recRef.current.start();
-      setSeconds(0);
-      setRecState("recording");
-    } catch {
-      setRecState("failed");
-    }
-  };
-  const stopRec = async () => {
-    const blob = await recRef.current?.stop();
-    if (!blob) return;
-    const reader = new FileReader();
-    reader.onload = () => setAudio(String(reader.result));
-    reader.readAsDataURL(blob);
-    setRecState("saved");
-  };
-  const cancelRec = () => {
-    recRef.current?.cancel();
-    setRecState("idle");
-    setAudio(null);
-  };
-
-  const canSave = text.trim().length > 0 || audio !== null;
+    if (!ready || saved) return;
+    try { saveDraft(draft); setError(""); } catch { setError("This device is out of storage. Keep this page open until you save."); }
+  }, [draft, ready, saved]);
+  useEffect(() => {
+    if (!ready) return;
+    const frame = requestAnimationFrame(() => textarea.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [ready]);
+  const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  const dismiss = () => { textarea.current?.blur(); void navigate({ to: "/home" }); };
+  const canSave = Boolean(draft.text.trim() || draft.audio);
   const save = () => {
-    const body = text.trim();
-    const firstLine = body.split("\n")[0] ?? "";
-    const note = notesService.create({
-      title: firstLine.slice(0, 60) || "Voice note",
-      body: body || "Voice note — transcription coming soon.",
-      type,
-      ...(audio ? { audioDataUrl: audio } : {}),
-      ...(remind ? { reminder: { at: todayAt(remindAt), device: "PC" } } : {}),
-    });
-    void navigate({ to: "/notes/$id", params: { id: note.id } });
+    if (!canSave || saved) return;
+    try {
+      const body = draft.text.trim();
+      const note = notesService.create({ title: body.split("\n")[0]?.slice(0, 80) || "Voice note", body, type,
+        ...(draft.audio ? { audioDataUrl: draft.audio } : {}),
+        ...(draft.remindAt ? { reminder: { at: new Date(draft.remindAt).toISOString(), device: "PC" } } : {}),
+      });
+      clearDraft();
+      setSaved(true);
+      haptic("success");
+      textarea.current?.blur();
+      setTimeout(() => void navigate({ to: "/notes/$id", params: { id: note.id } }), 450);
+    } catch { setError("Your note couldn’t be saved. Please try again."); }
   };
-
-  const mm = String(Math.floor(seconds / 60)).padStart(2, "0");
-  const ss = String(seconds % 60).padStart(2, "0");
-
   return (
-    <Screen>
-      <BackHeader title="New capture" />
-      <textarea
-        autoFocus
-        aria-label="Your note"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="What's on your mind?"
-        className="min-h-48 w-full resize-none rounded-2xl bg-cream p-5 text-base text-cream-foreground placeholder:text-cream-foreground/50 outline-hidden focus:ring-3 focus:ring-ring"
-      />
-
-      <div className="mt-5 flex items-center gap-3 rounded-2xl bg-card p-3">
-        {recState === "recording" ? (
-          <>
-            <span className="size-3 animate-pulse rounded-full bg-bug" />
-            <span className="flex-1 font-mono text-foreground">Recording… {mm}:{ss}</span>
-            <button onClick={cancelRec} aria-label="Cancel recording" className="grid size-10 place-items-center rounded-full bg-secondary text-foreground">
-              <X className="size-5" />
-            </button>
-            <button onClick={() => void stopRec()} aria-label="Stop recording" className="grid size-10 place-items-center rounded-full bg-cream text-cream-foreground">
-              <Square className="size-4" fill="currentColor" />
-            </button>
-          </>
-        ) : (
-          <>
-            <button onClick={() => void startRec()} aria-label="Record voice note" className="grid size-11 place-items-center rounded-full bg-cream text-cream-foreground">
-              <Mic className="size-5" />
-            </button>
-            <span className="flex-1 text-sm text-muted-foreground">
-              {recState === "saved" && `Voice note saved (${mm}:${ss})`}
-              {recState === "failed" && "Ember needs your microphone to record. Allow it in your settings."}
-              {recState === "idle" && "Tap to record a voice note"}
-            </span>
-            {recState === "saved" && (
-              <button onClick={cancelRec} className="text-sm text-muted-foreground underline">Remove</button>
-            )}
-          </>
-        )}
-      </div>
-      {audio && <audio controls src={audio} className="mt-3 w-full" />}
-
-      <p className="mt-6 mb-2 text-sm text-muted-foreground">{picked ? "Category" : "Ember thinks this is"}</p>
-      <div className="flex rounded-xl bg-sage p-1">
-        {types.map((t) => (
-          <button
-            key={t}
-            onClick={() => setPicked(t)}
-            className={cn(
-              "flex-1 rounded-lg py-2 text-sm font-semibold",
-              type === t ? "bg-background text-foreground" : "text-cream-foreground",
-            )}
-          >
-            {typeLabel[t]}
-          </button>
-        ))}
-      </div>
-
-      <label className="mt-5 flex items-center gap-3 rounded-2xl bg-card p-4 text-foreground">
-        <Bell className="size-5 text-cream" />
-        <span className="flex-1 text-sm">Remind me on my PC</span>
-        <input type="checkbox" checked={remind} onChange={(e) => setRemind(e.target.checked)} className="size-5 accent-[var(--cream)]" />
-      </label>
-      {remind && (
-        <div className="mt-2 flex items-center gap-3 px-4 text-sm text-muted-foreground">
-          Remind me at
-          <input
-            type="time"
-            aria-label="Reminder time"
-            value={remindAt}
-            onChange={(e) => setRemindAt(e.target.value)}
-            className="rounded-lg bg-cream px-2 py-1 text-cream-foreground"
-          />
-          on my PC
+    <Screen className="relative">
+      <header className="flex h-12 items-center justify-between">
+        <Pressable aria-label="Dismiss editor" onClick={dismiss} className="-ml-1 grid size-11 place-items-center rounded-full text-muted-foreground"><X className="size-5" /></Pressable>
+        <span className="text-xs text-muted-foreground">{saved ? "Saved" : draft.text || draft.audio ? "Draft kept on this device" : "New thought"}</span>
+        <Pressable onClick={save} disabled={!canSave || saved} className="min-w-14 py-2 text-base font-semibold disabled:opacity-30">{saved ? <Check className="mx-auto size-5 text-idea" /> : "Save"}</Pressable>
+      </header>
+      <Pressable onClick={() => { textarea.current?.blur(); setSheet("category"); }} className="mt-6 flex w-fit items-center gap-2 py-2 text-sm text-muted-foreground">
+        <TypeDot type={type} /> {typeLabel[type]} <ChevronDown className="size-3" />
+      </Pressable>
+      <textarea ref={textarea} aria-label="Your note" value={draft.text} onChange={(e) => update({ text: e.target.value })} placeholder="What’s on your mind?" className="mt-2 min-h-[40dvh] w-full flex-1 resize-none bg-transparent text-[22px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/55" />
+      {draft.audio && <audio aria-label="Voice recording" controls src={draft.audio} className="my-4 w-full" />}
+      {draft.remindAt && <p className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><Bell className="size-3.5" /> {new Date(draft.remindAt).toLocaleString()} · PC</p>}
+      {error && <p role="alert" className="my-3 text-sm text-bug">{error}</p>}
+      <div style={{ bottom: keyboard }} className="fixed inset-x-0 z-20 mx-auto flex max-w-md items-center justify-between border-t border-border bg-glass px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
+        <span className="text-xs text-muted-foreground">{draft.text.trim() ? `${draft.text.trim().split(/\s+/).length} words` : "A thought worth keeping"}</span>
+        <div className="flex items-center gap-3">
+          <Pressable aria-label="Set reminder" onClick={() => { textarea.current?.blur(); setSheet("reminder"); }} className="grid size-10 place-items-center rounded-full text-muted-foreground"><Bell className="size-5" /></Pressable>
+          <Pressable aria-label="Record voice" onClick={() => void navigate({ to: "/voice" })} className="grid size-10 place-items-center rounded-full bg-secondary"><Mic className="size-5" /></Pressable>
         </div>
-      )}
-
-      <button
-        disabled={!canSave}
-        onClick={save}
-        className="mt-auto mb-4 h-13 rounded-full bg-cream text-lg font-bold uppercase text-cream-foreground disabled:opacity-40 pt-0"
-      >
-        Save
-      </button>
+      </div>
+      <Sheet open={sheet === "category"} onClose={() => setSheet(null)} title="Category">
+        <div className="px-2 pt-1 pb-5"><Segmented<NoteType> label="Note category" value={type} onChange={(t) => update({ type: t })} options={["idea", "bug", "other"].map((t) => ({ id: t as NoteType, label: typeLabel[t as NoteType] }))} /><p className="mt-3 text-xs text-muted-foreground">{draft.type ? "Chosen by you" : "Suggested from your words"}</p></div>
+      </Sheet>
+      <Sheet open={sheet === "reminder"} onClose={() => setSheet(null)} title="Reminder">
+        <div className="space-y-4 px-2 pb-4"><label className="block text-sm text-muted-foreground">Date & time<input aria-label="Reminder date and time" type="datetime-local" value={draft.remindAt ?? ""} onChange={(e) => update({ remindAt: e.target.value || null })} className="mt-2 block w-full rounded-xl bg-secondary p-3 text-foreground" /></label><p className="text-xs text-muted-foreground">PC delivery will be available when sync is connected.</p><Pressable onClick={() => { update({ remindAt: null }); setSheet(null); }} className="py-2 text-sm text-muted-foreground">Remove reminder</Pressable></div>
+      </Sheet>
+      <AnimatePresence>{saved && <motion.div role="status" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-background/65 backdrop-blur-sm"><div className="flex flex-col items-center gap-3"><Check className="size-12 text-idea" strokeWidth={1.5} /><p className="font-medium">Thought kept.</p></div></motion.div>}</AnimatePresence>
     </Screen>
   );
-}
-
-function todayAt(hhmm: string) {
-  const [h, m] = hhmm.split(":").map(Number);
-  const d = new Date();
-  d.setHours(h ?? 21, m ?? 0, 0, 0);
-  return d.toISOString();
 }

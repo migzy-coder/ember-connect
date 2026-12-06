@@ -1,105 +1,55 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Bell, Sparkles } from "lucide-react";
+import { Archive, Bell, Check, Ellipsis, Sparkles, Trash2 } from "lucide-react";
+import { useState } from "react";
 import { BackHeader, Screen } from "@/components/ember/Screen";
-import { typeLabel, typeText } from "@/components/ember/NoteBadges";
+import { Pressable } from "@/components/ember/Pressable";
+import { Segmented } from "@/components/ember/Segmented";
+import { Sheet } from "@/components/ember/Sheet";
+import { TypeDot } from "@/components/ember/TypeDot";
+import { typeLabel } from "@/components/ember/NoteBadges";
 import { pageHead } from "@/components/ember/meta";
-import { formatWhen, notesService, useNotes, type Note, type NoteStatus, type NoteType } from "@/lib/notes-store";
-import { cn } from "@/lib/utils";
+import { formatWhen, notesService, useNotes, type NoteStatus, type NoteType } from "@/lib/notes-store";
 
 export const Route = createFileRoute("/notes/$id")({
-  head: () => pageHead("Note", "Pick up right where you left off."),
+  head: () => pageHead("Your thought", "Read, refine and revisit a thought you kept in Ember."),
   component: NoteDetail,
 });
-
 const types: NoteType[] = ["idea", "bug", "other"];
-const statuses: NoteStatus[] = ["active", "pending", "completed", "archived"];
-
+const statuses: { id: NoteStatus; label: string }[] = [{ id: "active", label: "In progress" }, { id: "pending", label: "For later" }, { id: "completed", label: "Completed" }, { id: "archived", label: "Archived" }];
 function NoteDetail() {
   const { id } = Route.useParams();
   const note = useNotes().find((n) => n.id === id);
-
-  if (!note) {
-    return (
-      <Screen>
-        <BackHeader title="Note" to="/notes" />
-        <p className="text-muted-foreground">This note isn't here anymore.</p>
-        <Link to="/notes" className="mt-4 text-cream underline">Back to My Notes</Link>
-      </Screen>
-    );
-  }
-
-  return (
-    <Screen>
-      <BackHeader title="Note" to="/notes" />
-      <article className="rounded-md bg-cream p-5 text-cream-foreground">
-        <p className={cn("text-sm font-semibold uppercase", typeText[note.type])}>{typeLabel[note.type]}</p>
-        <h2 className="text-xl font-bold leading-snug">{note.title}</h2>
-        <p className="mt-2 whitespace-pre-wrap leading-relaxed">{note.body}</p>
-        {note.audioDataUrl && <audio controls src={note.audioDataUrl} className="mt-3 w-full" />}
-        <p className="mt-4 text-xs">{formatWhen(note.createdAt)}</p>
-      </article>
-
-      {note.reminder && (
-        <div className="mt-4 flex items-center gap-3 rounded-2xl bg-card p-4 text-sm text-foreground">
-          <Bell className="size-5 text-cream" />
-          Reminder on your {note.reminder.device} at{" "}
-          {new Date(note.reminder.at).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })}
-        </div>
-      )}
-
-      <p className="mt-6 mb-2 text-sm text-muted-foreground">Category</p>
-      <div className="flex rounded-xl bg-sage p-1">
-        {types.map((t) => (
-          <button
-            key={t}
-            onClick={() => notesService.update(note.id, { type: t })}
-            className={cn("flex-1 rounded-lg py-2 text-sm font-semibold", note.type === t ? "bg-background text-foreground" : "text-cream-foreground")}
-          >
-            {typeLabel[t]}
-          </button>
-        ))}
+  const [sheet, setSheet] = useState<"options" | "ai" | "delete" | null>(null);
+  const navigate = Route.useNavigate();
+  const [error, setError] = useState("");
+  const update = (patch: Parameters<typeof notesService.update>[1]) => {
+    try { notesService.update(id, patch); setError(""); } catch { setError("This change couldn’t be saved. Please try again."); }
+  };
+  if (!note) return <Screen><BackHeader title="Note" to="/notes" backLabel="Notes" /><p className="mt-10 text-muted-foreground">This thought isn’t here anymore.</p><Link to="/notes" className="mt-4 underline">Back to your notes</Link></Screen>;
+  const prompts = note.type === "bug" ? ["When did it start happening?", "What’s the smallest way to reproduce it?", "What changed most recently?"] : note.type === "idea" ? ["Who would this help most?", "What’s the smallest version to try?", "What would make it a clear win?"] : ["Is this something to do, or to remember?", "When would you like to revisit it?"];
+  return <Screen>
+    <BackHeader to="/notes" backLabel="Notes" trailing={<Pressable aria-label="Note options" onClick={() => setSheet("options")} className="grid size-10 place-items-center rounded-full"><Ellipsis className="size-5" /></Pressable>} />
+    <article className="flex flex-1 flex-col">
+      <p className="mt-5 flex items-center gap-2 text-xs text-muted-foreground"><TypeDot type={note.type} />{typeLabel[note.type]}<span>· {formatWhen(note.createdAt)}</span></p>
+      <textarea aria-label="Note title" value={note.title} onChange={(e) => update({ title: e.target.value })} rows={3} className="mt-5 w-full resize-none bg-transparent text-[30px] font-semibold leading-tight text-foreground outline-none" />
+      <textarea aria-label="Note body" value={note.body} onChange={(e) => update({ body: e.target.value })} placeholder="Let the thought grow…" className="mt-2 min-h-56 flex-1 resize-none bg-transparent text-lg leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/50" />
+      {note.audioDataUrl && <audio aria-label="Voice recording" controls src={note.audioDataUrl} className="my-4 w-full" />}
+      {note.reminder && <div className="my-3 flex items-center gap-2 text-sm text-muted-foreground"><Bell className="size-4 text-other" /><span>{new Date(note.reminder.at).toLocaleString()} · {note.reminder.device}</span></div>}
+      {error && <p role="alert" className="my-3 text-sm text-bug">{error}</p>}
+    </article>
+    <footer className="mt-6 flex items-center justify-between border-t border-border pt-4"><Pressable onClick={() => setSheet("options")} className="flex items-center gap-2 py-2 text-sm text-muted-foreground">{note.status === "completed" && <Check className="size-4 text-idea" />}{statuses.find((s) => s.id === note.status)?.label}</Pressable><Pressable onClick={() => setSheet("ai")} className="flex items-center gap-2 rounded-full bg-secondary px-4 py-2.5 text-sm"><Sparkles className="size-4 text-sage" /> Reflect</Pressable></footer>
+    <Sheet open={sheet === "options"} onClose={() => setSheet(null)} title="This thought">
+      <div className="space-y-5 px-2 pb-3">
+        <div><p className="mb-2 text-xs text-muted-foreground">Category</p><Segmented<NoteType> label="Category" value={note.type} onChange={(t) => update({ type: t })} options={types.map((t) => ({ id: t, label: typeLabel[t] }))} /></div>
+        <div><p className="mb-1 text-xs text-muted-foreground">Move to</p>{statuses.map((s) => <Pressable key={s.id} onClick={() => { update({ status: s.id }); setSheet(null); }} className="flex w-full items-center justify-between py-3 text-left"><span className="flex items-center gap-2">{s.id === "archived" && <Archive className="size-4" />}{s.label}</span>{s.id === note.status && <Check className="size-4 text-sage" />}</Pressable>)}</div>
+        <Pressable onClick={() => setSheet("delete")} className="flex w-full items-center gap-2 border-t border-border py-3 text-sm text-bug"><Trash2 className="size-4" /> Delete thought</Pressable>
       </div>
-
-      <p className="mt-5 mb-2 text-sm text-muted-foreground">Status</p>
-      <div className="flex flex-wrap gap-2">
-        {statuses.map((s) => (
-          <button
-            key={s}
-            onClick={() => notesService.update(note.id, { status: s })}
-            className={cn(
-              "rounded-md border px-3 py-1.5 text-sm capitalize",
-              note.status === s ? "border-cream bg-cream font-semibold text-cream-foreground" : "border-muted-foreground/60 text-muted-foreground",
-            )}
-          >
-            {s}
-          </button>
-        ))}
-      </div>
-
-      <AiHelp note={note} />
-    </Screen>
-  );
-}
-
-function AiHelp({ note }: { note: Note }) {
-  const content =
-    note.type === "bug"
-      ? { heading: "Let's figure this out", items: ["When did it start happening — after a recent change?", "Can you reproduce it every time, or only sometimes?", "Check the error message and the last code you touched around it."] }
-      : note.type === "idea"
-        ? { heading: "Let's grow this idea", items: ["Who would this help most?", "What's the smallest version you could try this week?", "What would make it a clear win?"] }
-        : { heading: "A few questions", items: ["Is this something to do, or something to remember?", "When do you want to come back to it?"] };
-  return (
-    <section className="mt-8 mb-6 rounded-2xl bg-card p-5">
-      <div className="flex items-center gap-2 text-cream">
-        <Sparkles className="size-5" />
-        <h3 className="font-semibold">{content.heading}</h3>
-      </div>
-      <ul className="mt-3 space-y-2 text-sm text-foreground/90">
-        {content.items.map((i) => (
-          <li key={i} className="rounded-lg bg-secondary px-3 py-2">{i}</li>
-        ))}
-      </ul>
-      <p className="mt-3 text-xs text-muted-foreground">AI help will answer these with you once it's connected.</p>
-    </section>
-  );
+    </Sheet>
+    <Sheet open={sheet === "delete"} onClose={() => setSheet(null)} title="Delete this thought?">
+      <div className="space-y-3 px-2 pb-3"><p className="text-sm text-muted-foreground">This can’t be undone.</p><Pressable onClick={() => { notesService.remove(id); void navigate({ to: "/notes" }); }} className="w-full rounded-xl bg-destructive py-3 font-medium text-destructive-foreground">Delete</Pressable><Pressable onClick={() => setSheet(null)} className="w-full py-3 text-muted-foreground">Keep thought</Pressable></div>
+    </Sheet>
+    <Sheet open={sheet === "ai"} onClose={() => setSheet(null)} title="A little perspective">
+      <div className="px-2 pb-4"><p className="mb-5 text-sm text-muted-foreground">{note.type === "idea" ? "Let’s give this idea some room." : "A few questions to come back to."}</p><ol className="space-y-5">{prompts.map((p, i) => <li key={p} className="flex gap-3 text-base"><span className="text-sage">0{i + 1}</span>{p}</li>)}</ol><p className="mt-7 border-t border-border pt-4 text-xs text-muted-foreground">Reflection prompts · AI responses are not connected yet.</p></div>
+    </Sheet>
+  </Screen>;
 }

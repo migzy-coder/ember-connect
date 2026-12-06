@@ -10,7 +10,7 @@ export const Pressable = forwardRef<HTMLButtonElement, HTMLMotionProps<"button">
       <motion.button
         ref={ref}
         type={type}
-        whileTap={props.disabled ? undefined : tap}
+        whileTap={props.disabled ? {} : tap}
         transition={spring.snappy}
         onClick={(e) => {
           if (haptics) haptic();

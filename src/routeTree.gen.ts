@@ -15,6 +15,7 @@ import { Route as CaptureRouteImport } from './routes/capture'
 import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as HomeRouteImport } from './routes/home'
+import { Route as VoiceRouteImport } from './routes/voice'
 import { Route as NotesIndexRouteImport } from './routes/notes.index'
 import { Route as NotesIdRouteImport } from './routes/notes.$id'
 
@@ -48,6 +49,11 @@ const HomeRoute = HomeRouteImport.update({
   path: '/home',
   getParentRoute: () => rootRouteImport,
 } as any)
+const VoiceRoute = VoiceRouteImport.update({
+  id: '/voice',
+  path: '/voice',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NotesIndexRoute = NotesIndexRouteImport.update({
   id: '/notes/',
   path: '/notes/',
@@ -66,6 +72,7 @@ export interface FileRoutesByFullPath {
   '/categories': typeof CategoriesRoute
   '/connect': typeof ConnectRoute
   '/home': typeof HomeRoute
+  '/voice': typeof VoiceRoute
   '/notes/$id': typeof NotesIdRoute
   '/notes/': typeof NotesIndexRoute
 }
@@ -76,6 +83,7 @@ export interface FileRoutesByTo {
   '/categories': typeof CategoriesRoute
   '/connect': typeof ConnectRoute
   '/home': typeof HomeRoute
+  '/voice': typeof VoiceRoute
   '/notes/$id': typeof NotesIdRoute
   '/notes': typeof NotesIndexRoute
 }
@@ -87,6 +95,7 @@ export interface FileRoutesById {
   '/categories': typeof CategoriesRoute
   '/connect': typeof ConnectRoute
   '/home': typeof HomeRoute
+  '/voice': typeof VoiceRoute
   '/notes/$id': typeof NotesIdRoute
   '/notes/': typeof NotesIndexRoute
 }
@@ -99,6 +108,7 @@ export interface FileRouteTypes {
     | '/categories'
     | '/connect'
     | '/home'
+    | '/voice'
     | '/notes/$id'
     | '/notes/'
   fileRoutesByTo: FileRoutesByTo
@@ -109,6 +119,7 @@ export interface FileRouteTypes {
     | '/categories'
     | '/connect'
     | '/home'
+    | '/voice'
     | '/notes/$id'
     | '/notes'
   id:
@@ -119,6 +130,7 @@ export interface FileRouteTypes {
     | '/categories'
     | '/connect'
     | '/home'
+    | '/voice'
     | '/notes/$id'
     | '/notes/'
   fileRoutesById: FileRoutesById
@@ -130,6 +142,7 @@ export interface RootRouteChildren {
   CategoriesRoute: typeof CategoriesRoute
   ConnectRoute: typeof ConnectRoute
   HomeRoute: typeof HomeRoute
+  VoiceRoute: typeof VoiceRoute
   NotesIdRoute: typeof NotesIdRoute
   NotesIndexRoute: typeof NotesIndexRoute
 }
@@ -178,6 +191,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HomeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/voice': {
+      id: '/voice'
+      path: '/voice'
+      fullPath: '/voice'
+      preLoaderRoute: typeof VoiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/notes/': {
       id: '/notes/'
       path: '/notes'
@@ -202,6 +222,7 @@ const rootRouteChildren: RootRouteChildren = {
   CategoriesRoute: CategoriesRoute,
   ConnectRoute: ConnectRoute,
   HomeRoute: HomeRoute,
+  VoiceRoute: VoiceRoute,
   NotesIdRoute: NotesIdRoute,
   NotesIndexRoute: NotesIndexRoute,
 }

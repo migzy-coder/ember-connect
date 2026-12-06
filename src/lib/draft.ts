@@ -4,12 +4,13 @@ import type { NoteType } from "./notes-store";
 /** Unsaved capture text, kept so an accidental dismiss never loses a thought. */
 export interface Draft {
   text: string;
+  audio: string | null;
   type: NoteType | null;
   remindAt: string | null;
 }
 
 const KEY = "ember.draft.v1";
-const empty: Draft = { text: "", type: null, remindAt: null };
+const empty: Draft = { text: "", audio: null, type: null, remindAt: null };
 
 export function loadDraft(): Draft {
   const raw = localStorageAdapter.get(KEY);
@@ -22,7 +23,7 @@ export function loadDraft(): Draft {
 }
 
 export function saveDraft(d: Draft) {
-  if (!d.text.trim() && !d.remindAt) return clearDraft();
+  if (!d.text.trim() && !d.audio && !d.remindAt) return clearDraft();
   localStorageAdapter.set(KEY, JSON.stringify(d));
 }
 
@@ -31,5 +32,6 @@ export function clearDraft() {
 }
 
 export function hasDraft() {
-  return loadDraft().text.trim().length > 0;
+  const draft = loadDraft();
+  return draft.text.trim().length > 0 || draft.audio !== null;
 }
