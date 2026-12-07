@@ -1,3 +1,4 @@
+import { EmberThinking } from "@/components/ember/EmberThinking";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Check, Mic, Pause, Play, Square, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -70,7 +71,7 @@ function Voice() {
     <Screen className="relative">
       <header className="flex h-12 items-center justify-between"><Pressable aria-label="Close voice capture" disabled={busy} onClick={() => void close()} className="grid size-11 place-items-center rounded-full text-muted-foreground"><X className="size-5" /></Pressable><h1 className="text-sm font-medium">Voice capture</h1><span className="size-11" /></header>
       <div className="flex flex-1 flex-col items-center justify-center py-8">
-        <AnimatePresence mode="wait"><motion.p key={label[state]} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} className="text-[26px] font-medium">{label[state]}</motion.p></AnimatePresence>
+        <AnimatePresence mode="wait"><motion.p key={label[state]} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} className="flex items-center gap-3 text-[26px] font-medium">{state === "processing" && <EmberThinking size={28} />}{label[state]}</motion.p></AnimatePresence>
         <p role="status" className="mt-2 flex h-5 items-center gap-2 text-sm text-muted-foreground">{state === "recording" && <span className="size-1.5 rounded-full bg-bug" />}{recording ? state === "paused" ? "Paused" : "Recording" : state === "ready" ? "Recording ready" : ""}</p>
         <div className="my-8 w-full"><Waveform read={read} active={state === "recording"} /></div>
         <p className="font-mono text-[42px] font-light tabular-nums text-foreground">{String(Math.floor(seconds / 60)).padStart(2, "0")}<span className="text-muted-foreground">:</span>{String(seconds % 60).padStart(2, "0")}</p>

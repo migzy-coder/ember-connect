@@ -1,3 +1,4 @@
+import { EmberThinking } from "@/components/ember/EmberThinking";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Archive, Bell, Check, Ellipsis, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -20,6 +21,7 @@ function NoteDetail() {
   const { id } = Route.useParams();
   const note = useNotes().find((n) => n.id === id);
   const [sheet, setSheet] = useState<"options" | "ai" | "delete" | null>(null);
+  const [thinking, setThinking] = useState(false);
   const navigate = Route.useNavigate();
   const [error, setError] = useState("");
   const update = (patch: Parameters<typeof notesService.update>[1]) => {
@@ -37,7 +39,7 @@ function NoteDetail() {
       {note.reminder && <div className="my-3 flex items-center gap-2 text-sm text-muted-foreground"><Bell className="size-4 text-other" /><span>{new Date(note.reminder.at).toLocaleString()} · {note.reminder.device}</span></div>}
       {error && <p role="alert" className="my-3 text-sm text-bug">{error}</p>}
     </article>
-    <footer className="mt-6 flex items-center justify-between border-t border-border pt-4"><Pressable onClick={() => setSheet("options")} className="flex items-center gap-2 py-2 text-sm text-muted-foreground">{note.status === "completed" && <Check className="size-4 text-idea" />}{statuses.find((s) => s.id === note.status)?.label}</Pressable><Pressable onClick={() => setSheet("ai")} className="flex items-center gap-2 rounded-full bg-secondary px-4 py-2.5 text-sm"><Sparkles className="size-4 text-sage" /> Reflect</Pressable></footer>
+    <footer className="mt-6 flex items-center justify-between border-t border-border pt-4"><Pressable onClick={() => setSheet("options")} className="flex items-center gap-2 py-2 text-sm text-muted-foreground">{note.status === "completed" && <Check className="size-4 text-idea" />}{statuses.find((s) => s.id === note.status)?.label}</Pressable><Pressable onClick={() => { setSheet("ai"); setThinking(true); setTimeout(() => setThinking(false), 1400); }} className="flex items-center gap-2 rounded-full bg-secondary px-4 py-2.5 text-sm"><Sparkles className="size-4 text-sage" /> Reflect</Pressable></footer>
     <Sheet open={sheet === "options"} onClose={() => setSheet(null)} title="This thought">
       <div className="space-y-5 px-2 pb-3">
         <div><p className="mb-2 text-xs text-muted-foreground">Category</p><Segmented<NoteType> label="Category" value={note.type} onChange={(t) => update({ type: t })} options={types.map((t) => ({ id: t, label: typeLabel[t] }))} /></div>
@@ -49,7 +51,7 @@ function NoteDetail() {
       <div className="space-y-3 px-2 pb-3"><p className="text-sm text-muted-foreground">This can’t be undone.</p><Pressable onClick={() => { notesService.remove(id); void navigate({ to: "/notes" }); }} className="w-full rounded-xl bg-destructive py-3 font-medium text-destructive-foreground">Delete</Pressable><Pressable onClick={() => setSheet(null)} className="w-full py-3 text-muted-foreground">Keep thought</Pressable></div>
     </Sheet>
     <Sheet open={sheet === "ai"} onClose={() => setSheet(null)} title="A little perspective">
-      <div className="px-2 pb-4"><p className="mb-5 text-sm text-muted-foreground">{note.type === "idea" ? "Let’s give this idea some room." : "A few questions to come back to."}</p><ol className="space-y-5">{prompts.map((p, i) => <li key={p} className="flex gap-3 text-base"><span className="text-sage">0{i + 1}</span>{p}</li>)}</ol><p className="mt-7 border-t border-border pt-4 text-xs text-muted-foreground">Reflection prompts · AI responses are not connected yet.</p></div>
+      <div className="px-2 pb-4"><p className="mb-5 text-sm text-muted-foreground">{note.type === "idea" ? "Let’s give this idea some room." : "A few questions to come back to."}</p>{thinking ? <div className="flex items-center gap-3 py-6 text-sm text-muted-foreground"><EmberThinking size={28} />Ember is thinking…</div> : <ol className="space-y-5">{prompts.map((p, i) => <li key={p} className="flex gap-3 text-base"><span className="text-sage">0{i + 1}</span>{p}</li>)}</ol>}<p className="mt-7 border-t border-border pt-4 text-xs text-muted-foreground">Reflection prompts · AI responses are not connected yet.</p></div>
     </Sheet>
   </Screen>;
 }

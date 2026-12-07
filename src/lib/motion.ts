@@ -17,11 +17,11 @@ export const ease = {
 
 export const duration = { fast: 0.16, base: 0.24, slow: 0.4 };
 
-/** Screen entry: short fade with a slight rise. */
+/** Screen entry: iOS-style push from the right. */
 export const screenIn = {
-  initial: { opacity: 0, y: 10 },
-  animate: { opacity: 1, y: 0 },
-  transition: { duration: duration.base, ease: ease.out },
+  initial: { opacity: 0, x: 28 },
+  animate: { opacity: 1, x: 0 },
+  transition: { type: "spring" as const, stiffness: 380, damping: 38, mass: 0.8 },
 };
 
 /** Staggered list items. */

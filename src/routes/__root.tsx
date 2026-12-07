@@ -12,6 +12,7 @@ import {
 import { useEffect, type ReactNode } from "react";
 import { MotionConfig } from "motion/react";
 import { TabBar, TAB_PATHS } from "@/components/ember/TabBar";
+import { WelcomeIntro } from "@/components/ember/WelcomeIntro";
 import { applyTheme, getThemePref, themeBootScript } from "@/lib/theme";
 
 import appCss from "../styles.css?url";
@@ -147,6 +148,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <MotionConfig reducedMotion="user">
+        <WelcomeIntro />
         <Outlet />
         {TAB_PATHS.includes(pathname) && <TabBar />}
       </MotionConfig>
