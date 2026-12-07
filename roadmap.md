@@ -1,6 +1,6 @@
-# Ember redesign
-- [ ] Connect shared motion, sheets and navigation; refine home, lists and note detail.
-- [ ] Build keyboard-aware capture with recoverable drafts and contextual controls.
-- [ ] Build live microphone waveform, pause/resume and honest recording states.
-- [ ] Refine welcome, account and PC presentation; retain frontend-only boundaries.
-- [ ] Test capture, drafts, sheets, themes and audio across phone sizes; document architecture.
+# Ember remaining iPhone polish
+- [ ] Finish edge-swipe back and history-aware screen motion.
+- [ ] Add collapsing titles, safe-area spacing and consistent tap feedback.
+- [ ] Finish keyboard-aware capture and accessible, scrollable bottom sheets.
+- [ ] Animate note removal and status changes in lists.
+- [ ] Verify capture/draft recovery, gestures, sheets, themes, thinking states and voice capture on phone sizes.

@@ -12,7 +12,7 @@ import { pageHead } from "@/components/ember/meta";
 import { clearDraft, loadDraft, saveDraft, type Draft } from "@/lib/draft";
 import { guessType, notesService, type NoteType } from "@/lib/notes-store";
 import { haptic } from "@/lib/platform";
-import { useKeyboardHeight } from "@/lib/platform/keyboard";
+import { useKeyboardViewport } from "@/lib/platform/keyboard";
 
 export const Route = createFileRoute("/capture")({
   head: () => pageHead("Capture a thought", "A distraction-free space to write, with a draft that stays safe."),
@@ -27,7 +27,7 @@ function Capture() {
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const keyboard = useKeyboardHeight();
+  const viewport = useKeyboardViewport();
   const type = draft.type ?? guessType(draft.text);
   useEffect(() => { setDraft(loadDraft()); setReady(true); }, []);
   useEffect(() => {
@@ -58,24 +58,24 @@ function Capture() {
     } catch { setError("Your note couldn’t be saved. Please try again."); }
   };
   return (
-    <Screen className="relative">
-      <header className="flex h-12 items-center justify-between">
+    <Screen className="capture-screen" style={viewport ? { height: viewport.height, top: viewport.top } : {}}>
+      <header className="flex h-12 shrink-0 items-center justify-between">
         <Pressable aria-label="Dismiss editor" onClick={dismiss} className="-ml-1 grid size-11 place-items-center rounded-full text-muted-foreground"><X className="size-5" /></Pressable>
         <span className="text-xs text-muted-foreground">{saved ? "Saved" : draft.text || draft.audio ? "Draft kept on this device" : "New thought"}</span>
-        <Pressable onClick={save} disabled={!canSave || saved} className="min-w-14 py-2 text-base font-semibold disabled:opacity-30">{saved ? <Check className="mx-auto size-5 text-idea" /> : "Save"}</Pressable>
+        <Pressable onClick={save} disabled={!canSave || saved} className="min-h-11 min-w-14 py-2 text-base font-semibold disabled:opacity-30">{saved ? <Check className="mx-auto size-5 text-idea" /> : "Save"}</Pressable>
       </header>
       <Pressable onClick={() => { textarea.current?.blur(); setSheet("category"); }} className="mt-6 flex w-fit items-center gap-2 py-2 text-sm text-muted-foreground">
         <TypeDot type={type} /> {typeLabel[type]} <ChevronDown className="size-3" />
       </Pressable>
-      <textarea ref={textarea} aria-label="Your note" value={draft.text} onChange={(e) => update({ text: e.target.value })} placeholder="What’s on your mind?" className="mt-2 min-h-[40dvh] w-full flex-1 resize-none bg-transparent text-[22px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/55" />
+      <textarea ref={textarea} aria-label="Your note" value={draft.text} onChange={(e) => update({ text: e.target.value })} placeholder="What’s on your mind?" className="mt-2 min-h-0 w-full flex-1 resize-none overflow-y-auto bg-transparent text-[22px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/55" />
       {draft.audio && <audio aria-label="Voice recording" controls src={draft.audio} className="my-4 w-full" />}
       {draft.remindAt && <p className="mb-4 flex items-center gap-2 text-xs text-muted-foreground"><Bell className="size-3.5" /> {new Date(draft.remindAt).toLocaleString()} · PC</p>}
       {error && <p role="alert" className="my-3 text-sm text-bug">{error}</p>}
-      <div style={{ bottom: keyboard }} className="fixed inset-x-0 z-20 mx-auto flex max-w-md items-center justify-between border-t border-border bg-glass px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
+      <div className="-mx-5 mt-3 flex shrink-0 items-center justify-between gap-2 border-t border-border bg-glass px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
         <span className="text-xs text-muted-foreground">{draft.text.trim() ? `${draft.text.trim().split(/\s+/).length} words` : "A thought worth keeping"}</span>
         <div className="flex items-center gap-3">
-          <Pressable aria-label="Set reminder" onClick={() => { textarea.current?.blur(); setSheet("reminder"); }} className="grid size-10 place-items-center rounded-full text-muted-foreground"><Bell className="size-5" /></Pressable>
-          <Pressable aria-label="Record voice" onClick={() => void navigate({ to: "/voice" })} className="grid size-10 place-items-center rounded-full bg-secondary"><Mic className="size-5" /></Pressable>
+          <Pressable aria-label="Set reminder" onClick={() => { textarea.current?.blur(); setSheet("reminder"); }} className="grid size-11 place-items-center rounded-full text-muted-foreground"><Bell className="size-5" /></Pressable>
+          <Pressable aria-label="Record voice" onClick={() => void navigate({ to: "/voice" })} className="grid size-11 place-items-center rounded-full bg-secondary"><Mic className="size-5" /></Pressable>
         </div>
       </div>
       <Sheet open={sheet === "category"} onClose={() => setSheet(null)} title="Category">

@@ -207,6 +207,20 @@
     overscroll-behavior-y: none;
   }
   button, a { touch-action: manipulation; user-select: none; }
+  button:not(:disabled), a { transition: opacity 160ms, transform 160ms; }
+  a:active { opacity: 0.65; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  * { letter-spacing: 0; }
+}
+
+.capture-screen {
+  position: fixed;
+  inset-inline: 0;
+  top: 0;
+  height: 100dvh;
+  min-height: 0;
+  padding-bottom: 0;
+  overflow: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {

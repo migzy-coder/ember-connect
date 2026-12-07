@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 /** Keeps the capture toolbar above the real software keyboard; desktop remains at zero. */
-export function useKeyboardHeight() {
-  const [height, setHeight] = useState(0);
+export function useKeyboardViewport() {
+  const [viewportSize, setViewportSize] = useState<{ height: number; top: number } | null>(null);
   useEffect(() => {
     const viewport = window.visualViewport;
-    if (!viewport) return;
-    const resize = () => setHeight(Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop));
-    viewport.addEventListener("resize", resize);
-    viewport.addEventListener("scroll", resize);
+    const resize = () => setViewportSize({ height: viewport?.height ?? window.innerHeight, top: viewport?.offsetTop ?? 0 });
+    viewport?.addEventListener("resize", resize);
+    viewport?.addEventListener("scroll", resize);
+    window.addEventListener("resize", resize);
     resize();
-    return () => { viewport.removeEventListener("resize", resize); viewport.removeEventListener("scroll", resize); };
+    return () => { viewport?.removeEventListener("resize", resize); viewport?.removeEventListener("scroll", resize); window.removeEventListener("resize", resize); };
   }, []);
-  return height;
+  return viewportSize;
 }

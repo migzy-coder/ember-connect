@@ -34,3 +34,5 @@ use the editor.
 - Platform-specific APIs (storage, audio, pairing, platform detection) live behind interfaces in src/lib/platform/ — one frontend serves PWA, Tauri (Windows) and Capacitor (Android/iOS).
 - iPhone support is a manifest-only installable web app (no service worker) — avoids stale caches in previews.
 - Brand animations (welcome intro, thinking indicator) live in src/lib/anim/ember-anim.js, browser-only and loaded via dynamic import — keeps SSR safe and the 70KB artwork out of the first load.
+- Screen owns edge-back gestures and reads history direction from NavigationMotion; shared navigation stays consistent without per-page gesture logic.
+- Capture uses the visual viewport adapter and a flex toolbar inside its visible height; software keyboards cannot cover the editor controls.
