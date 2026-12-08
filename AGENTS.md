@@ -36,3 +36,4 @@ use the editor.
 - Brand animations (welcome intro, thinking indicator) live in src/lib/anim/ember-anim.js, browser-only and loaded via dynamic import — keeps SSR safe and the 70KB artwork out of the first load.
 - Screen owns edge-back gestures and reads history direction from NavigationMotion; shared navigation stays consistent without per-page gesture logic.
 - Capture uses the visual viewport adapter and a flex toolbar inside its visible height; software keyboards cannot cover the editor controls.
+- Bottom sheets render in a body portal with focus containment and scroll locking; screen transforms must not reposition modal overlays.

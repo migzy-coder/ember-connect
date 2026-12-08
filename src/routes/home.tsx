@@ -1,11 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight, Bell, ChevronRight, Mic, PenLine } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { Logo } from "@/components/ember/Logo";
 import { AppMenu } from "@/components/ember/Menu";
 import { NoteRow } from "@/components/ember/NoteRow";
-import { Screen } from "@/components/ember/Screen";
+import { LargeTitle, Screen } from "@/components/ember/Screen";
 import { pageHead } from "@/components/ember/meta";
 import { hasDraft } from "@/lib/draft";
 import { listItem } from "@/lib/motion";
@@ -37,11 +37,8 @@ function Home() {
         <Logo size="sm" />
         <AppMenu />
       </header>
-      <div className="mt-9">
-        <p className="mb-1 text-xs font-medium uppercase text-muted-foreground">{date || "Your personal workspace"}</p>
-        <h1 className="text-[34px] font-semibold leading-tight">{greeting}<span className="text-sage">.</span></h1>
-        <p className="mt-2 text-sm text-muted-foreground">A little space for what’s on your mind.</p>
-      </div>
+      <LargeTitle title={`${greeting}.`} subtitle={date || "Your personal workspace"} />
+      <p className="text-sm text-muted-foreground">A little space for what’s on your mind.</p>
       <section className="mt-7 border-l-2 border-sage pl-4">
         <p className="flex items-center gap-2 text-xs font-medium uppercase text-sage">Welcome back <ArrowUpRight className="size-3.5" /></p>
         <Link to={draft ? "/capture" : "/categories"} search={draft ? {} : { status: "active" }} className="mt-1 flex items-center justify-between gap-3 py-1 active:opacity-60">
@@ -66,7 +63,7 @@ function Home() {
           <Link to="/notes" className="flex items-center gap-0.5 py-2 text-xs text-muted-foreground">See all <ChevronRight className="size-3.5" /></Link>
         </div>
         <div className="divide-y divide-border">
-          {recent.map((note, i) => <motion.div key={note.id} {...listItem(i)}><NoteRow note={note} /></motion.div>)}
+          <AnimatePresence initial={false}>{recent.map((note, i) => <motion.div layout key={note.id} {...listItem(i)} exit={{ opacity: 0, height: 0 }}><NoteRow note={note} /></motion.div>)}</AnimatePresence>
           {!recent.length && <p className="py-6 text-sm text-muted-foreground">Your next idea starts here.</p>}
         </div>
       </section>

@@ -1,14 +1,14 @@
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
-import { animate, motion, useMotionValue, useReducedMotion, useScroll, useTransform } from "motion/react";
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { animate, motion, useMotionValue, useReducedMotion, useScroll, useTransform, type MotionStyle } from "motion/react";
+import { useRef, type ReactNode } from "react";
 import { spring } from "@/lib/motion";
 import { haptic } from "@/lib/platform";
 import { useNavigationDirection } from "./NavigationMotion";
 import { cn } from "@/lib/utils";
 
 /** Phone-width page. `tabs` leaves room for the floating tab bar. */
-export function Screen({ children, className, tabs = false, style }: { children: ReactNode; className?: string; tabs?: boolean; style?: CSSProperties }) {
+export function Screen({ children, className, tabs = false, style }: { children: ReactNode; className?: string; tabs?: boolean; style?: MotionStyle }) {
   const router = useRouter();
   const { pathname } = useLocation();
   const direction = useNavigationDirection();
@@ -17,7 +17,7 @@ export function Screen({ children, className, tabs = false, style }: { children:
   const gesture = useRef<{ startX: number; startY: number; active: boolean } | null>(null);
   const canBack = !tabs && pathname !== "/" && pathname !== "/voice";
   return (
-    <motion.div className="min-h-dvh overflow-x-clip bg-background" style={{ x }}
+    <motion.div className="min-h-dvh touch-pan-y overflow-x-clip bg-background" style={{ x }}
       onPointerDown={(e) => {
         if (!canBack || e.clientX > 24 || e.button !== 0 || document.querySelector('[aria-modal="true"]')) return;
         gesture.current = { startX: e.clientX, startY: e.clientY, active: false };
@@ -46,7 +46,7 @@ export function Screen({ children, className, tabs = false, style }: { children:
         initial={{ opacity: 0, x: reduced || tabs ? 0 : direction * 32 }}
         animate={{ opacity: 1, x: 0 }}
         transition={spring.gentle}
-        style={style}
+        style={style ?? {}}
         className={cn(
           "mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))]",
           tabs ? "pb-[calc(6.5rem+env(safe-area-inset-bottom))]" : "pb-[max(1.5rem,env(safe-area-inset-bottom))]",
@@ -61,12 +61,11 @@ export function Screen({ children, className, tabs = false, style }: { children:
 
 /** Large iOS-style title with an optional trailing control. */
 export function LargeTitle({ title, subtitle, trailing }: { title: string; subtitle?: string; trailing?: ReactNode }) {
-  const header = useRef<HTMLElement>(null);
-  const { scrollYProgress } = useScroll({ target: header, offset: ["start start", "end start"] });
-  const titleSize = useTransform(scrollYProgress, [0, 1], [34, 20]);
-  const subtitleOpacity = useTransform(scrollYProgress, [0, 0.6], [1, 0]);
+  const { scrollY } = useScroll();
+  const titleSize = useTransform(scrollY, [24, 120], [34, 20]);
+  const subtitleOpacity = useTransform(scrollY, [24, 80], [1, 0]);
   return (
-    <header ref={header} className="sticky top-0 z-20 -mx-5 mt-6 mb-5 grid min-h-20 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 bg-glass px-5 pt-[env(safe-area-inset-top)] pb-3 backdrop-blur-xl">
+    <header className="sticky top-0 z-20 -mx-5 mt-6 mb-5 grid min-h-20 grid-cols-[minmax(0,1fr)_auto] items-center gap-3 bg-glass px-5 pt-[env(safe-area-inset-top)] pb-3 backdrop-blur-xl">
       <div className="min-w-0">
         {subtitle && <motion.p style={{ opacity: subtitleOpacity }} className="text-sm font-medium text-muted-foreground">{subtitle}</motion.p>}
         <motion.h1 style={{ fontSize: titleSize }} className="break-words font-bold leading-tight">{title}</motion.h1>

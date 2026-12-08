@@ -70,18 +70,18 @@ function Voice() {
   return (
     <Screen className="relative">
       <header className="flex h-12 items-center justify-between"><Pressable aria-label="Close voice capture" disabled={busy} onClick={() => void close()} className="grid size-11 place-items-center rounded-full text-muted-foreground"><X className="size-5" /></Pressable><h1 className="text-sm font-medium">Voice capture</h1><span className="size-11" /></header>
-      <div className="flex flex-1 flex-col items-center justify-center py-8">
+      <div className="voice-focus flex flex-1 flex-col items-center justify-center py-8">
         <AnimatePresence mode="wait"><motion.p key={label[state]} initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -5 }} className="flex items-center gap-3 text-[26px] font-medium">{state === "processing" && <EmberThinking size={28} />}{label[state]}</motion.p></AnimatePresence>
         <p role="status" className="mt-2 flex h-5 items-center gap-2 text-sm text-muted-foreground">{state === "recording" && <span className="size-1.5 rounded-full bg-bug" />}{recording ? state === "paused" ? "Paused" : "Recording" : state === "ready" ? "Recording ready" : ""}</p>
-        <div className="my-8 w-full"><Waveform read={read} active={state === "recording"} /></div>
+        <div className="voice-wave my-8 w-full"><Waveform read={read} active={state === "recording"} /></div>
         <p className="font-mono text-[42px] font-light tabular-nums text-foreground">{String(Math.floor(seconds / 60)).padStart(2, "0")}<span className="text-muted-foreground">:</span>{String(seconds % 60).padStart(2, "0")}</p>
-        <div className="mt-10 flex h-24 items-center justify-center gap-7">
+        <div className="voice-controls mt-10 flex h-24 shrink-0 items-center justify-center gap-7">
           {recording ? <>
             <Pressable aria-label={state === "paused" ? "Resume recording" : "Pause recording"} onClick={pause} className="grid size-13 place-items-center rounded-full bg-secondary">{state === "paused" ? <Play className="size-5" /> : <Pause className="size-5" />}</Pressable>
             <Pressable aria-label="Stop recording" onClick={() => void stop()} className="grid size-20 place-items-center rounded-full bg-primary text-primary-foreground"><Square className="size-6" fill="currentColor" /></Pressable>
           </> : <motion.div layout transition={spring.gentle}><Pressable aria-label={state === "ready" ? "Save recording" : "Start recording"} disabled={busy} onClick={state === "ready" ? save : () => void start()} className="grid size-22 place-items-center rounded-full bg-primary text-primary-foreground shadow-float">{state === "ready" || state === "saved" ? <Check className="size-8" /> : <Mic className="size-8" strokeWidth={1.7} />}</Pressable></motion.div>}
         </div>
-        {state === "ready" && <div className="mt-7 w-full"><audio aria-label="Listen to recording" controls src={audio ?? ""} className="w-full" /><Pressable onClick={() => void navigate({ to: "/capture" })} className="mt-4 w-full py-2 text-sm text-muted-foreground">Add a written thought</Pressable></div>}
+        {state === "ready" && <div className="voice-playback mt-7 w-full"><audio aria-label="Listen to recording" controls src={audio ?? ""} className="w-full" /><Pressable onClick={() => void navigate({ to: "/capture" })} className="mt-4 w-full py-2 text-sm text-muted-foreground">Add a written thought</Pressable></div>}
         {error && <p role="alert" className="mt-6 text-center text-sm text-bug">{error}</p>}
       </div>
       <p className="mx-auto mb-5 max-w-xs text-center text-xs leading-relaxed text-muted-foreground">{state === "ready" ? "Audio stays on this device. Transcription is not connected yet." : "Your words have a place here."}</p>

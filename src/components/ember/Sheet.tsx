@@ -1,5 +1,7 @@
 import { AnimatePresence, motion, useDragControls, type PanInfo } from "motion/react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import { Pressable } from "./Pressable";
 import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -18,18 +20,34 @@ export function Sheet({
   className?: string;
 }) {
   const drag = useDragControls();
+  const dialog = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const frame = requestAnimationFrame(() => dialog.current?.focus());
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key !== "Tab") return;
+      const items = dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, textarea, [tabindex="0"]');
+      const first = items?.[0]; const last = items?.[items.length - 1];
+      if (!first || !last) { e.preventDefault(); return; }
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (document.activeElement === last || document.activeElement === dialog.current)) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => { cancelAnimationFrame(frame); window.removeEventListener("keydown", onKey); document.body.style.overflow = previousOverflow; if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true }); };
   }, [open, onClose]);
 
   const onDragEnd = (_: unknown, info: PanInfo) => {
     if (info.offset.y > 90 || info.velocity.y > 500) onClose();
   };
 
-  return (
+  if (!mounted) return null;
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div className="fixed inset-0 z-50">
@@ -41,11 +59,13 @@ export function Sheet({
             onClick={onClose}
           />
           <motion.div
+            ref={dialog}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label={title}
             className={cn(
-              "absolute inset-x-0 bottom-0 mx-auto max-w-md rounded-t-[28px] bg-popover text-popover-foreground shadow-float",
+              "absolute inset-x-0 bottom-0 mx-auto flex max-h-[calc(90dvh-env(safe-area-inset-top))] max-w-md flex-col rounded-t-[28px] bg-popover text-popover-foreground shadow-float outline-none",
               "pb-[max(1.25rem,env(safe-area-inset-bottom))]",
               className,
             )}
@@ -61,7 +81,7 @@ export function Sheet({
             onDragEnd={onDragEnd}
           >
             <div
-              className="flex cursor-grab touch-none justify-center pt-2.5 pb-2"
+              className="flex min-h-8 shrink-0 cursor-grab touch-none justify-center pt-2.5 pb-2"
               onPointerDown={(e) => drag.start(e)}
             >
               <span className="h-1.5 w-10 rounded-full bg-muted-foreground/35" />
@@ -71,11 +91,11 @@ export function Sheet({
                 {title}
               </h2>
             )}
-            <div className="px-4">{children}</div>
+            <div className="min-h-0 overflow-y-auto overscroll-contain px-4">{children}</div>
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>, document.body
   );
 }
 
@@ -91,7 +111,7 @@ export function SheetAction({
   onClick: () => void;
 }) {
   return (
-    <motion.button
+    <Pressable
       type="button"
       whileTap={{ scale: 0.98 }}
       transition={spring.snappy}
@@ -103,6 +123,6 @@ export function SheetAction({
         <span className="block font-medium">{label}</span>
         {hint && <span className="block truncate text-sm text-muted-foreground">{hint}</span>}
       </span>
-    </motion.button>
+    </Pressable>
   );
 }

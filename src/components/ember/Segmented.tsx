@@ -1,6 +1,6 @@
 import { motion } from "motion/react";
 import { useId } from "react";
-import { haptic } from "@/lib/platform";
+import { Pressable } from "./Pressable";
 import { spring } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
@@ -24,17 +24,16 @@ export function Segmented<T extends string>({
       {options.map((o) => {
         const on = o.id === value;
         return (
-          <button
+          <Pressable
             key={o.id}
             type="button"
             role="radio"
             aria-checked={on}
             onClick={() => {
-              if (!on) haptic();
               onChange(o.id);
             }}
             className={cn(
-              "relative flex-1 rounded-[10px] py-1.5 text-sm font-medium transition-colors",
+              "relative min-w-0 flex-1 rounded-[10px] px-1 py-1.5 text-sm font-medium transition-colors",
               on ? "text-foreground" : "text-muted-foreground",
             )}
           >
@@ -46,7 +45,7 @@ export function Segmented<T extends string>({
               />
             )}
             <span className="relative">{o.label}</span>
-          </button>
+          </Pressable>
         );
       })}
     </div>

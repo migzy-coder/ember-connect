@@ -7,6 +7,7 @@ import { spring } from "@/lib/motion";
 import { haptic } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetAction } from "./Sheet";
+import { Pressable } from "./Pressable";
 
 const tabs = [
   { to: "/home", label: "Home", icon: Home },
@@ -55,13 +56,12 @@ export function TabBar() {
       >
         <div className="flex items-center rounded-[26px] border border-border bg-glass px-1.5 py-1.5 shadow-float backdrop-blur-2xl">
           {left.map(item)}
-          <motion.button
+          <Pressable
             type="button"
             aria-label="Capture"
             whileTap={{ scale: 0.9 }}
             transition={spring.snappy}
             onClick={() => {
-              haptic();
               setOpen(true);
             }}
             className="mx-1 grid size-13 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-float"
@@ -69,7 +69,7 @@ export function TabBar() {
             <motion.span animate={{ rotate: open ? 45 : 0 }} transition={spring.snappy}>
               <Plus className="size-6" strokeWidth={2.4} />
             </motion.span>
-          </motion.button>
+          </Pressable>
           {right.map(item)}
         </div>
       </nav>

@@ -223,6 +223,14 @@
   overflow: hidden;
 }
 
+@media (max-height: 700px) {
+  .voice-focus { padding-block: 0.75rem; }
+  .voice-wave { margin-block: 0.75rem; }
+  .voice-controls { margin-top: 1rem; }
+  .voice-playback { margin-top: 0.75rem; }
+  .voice-playback button { margin-top: 0.25rem; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

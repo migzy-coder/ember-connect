@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { AppMenu } from "@/components/ember/Menu";
 import { NoteRow } from "@/components/ember/NoteRow";
 import { Pressable } from "@/components/ember/Pressable";
@@ -33,7 +33,7 @@ function Notes() {
       </label>
       <Segmented<Filter> label="Note types" value={type} options={[{ id: "all", label: "All" }, { id: "idea", label: "Ideas" }, { id: "bug", label: "Bugs" }, { id: "other", label: "Other" }]} onChange={(t) => void navigate({ to: ".", search: (prev) => ({ ...prev, type: t }) })} className="mt-3" />
       <div className="mt-6 divide-y divide-border">
-        {shown.map((n, i) => <motion.div key={n.id} {...listItem(i)}><NoteRow note={n} /></motion.div>)}
+        <AnimatePresence initial={false}>{shown.map((n, i) => <motion.div layout key={n.id} {...listItem(i)} exit={{ opacity: 0, height: 0 }}><NoteRow note={n} /></motion.div>)}</AnimatePresence>
       </div>
       {!shown.length && <div className="my-20 text-center"><p className="text-lg font-medium">{q ? "No matching thoughts" : "A fresh page"}</p><p className="mt-2 text-sm text-muted-foreground">{q ? "Try a different word." : "There’s room for your next idea."}</p><Link to="/capture" className="mt-5 inline-block text-sm underline underline-offset-4">Write a thought</Link></div>}
     </Screen>

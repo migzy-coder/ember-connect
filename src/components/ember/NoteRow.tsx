@@ -39,6 +39,8 @@ export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
         {note.status === "archived" ? "Restore" : "Archive"} <Archive className="size-5" />
       </motion.div>
       <motion.div
+        layout
+        transition={spring.gentle}
         drag="x"
         dragDirectionLock
         dragConstraints={{ left: 0, right: 0 }}

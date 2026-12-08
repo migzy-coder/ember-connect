@@ -89,7 +89,7 @@ export function createWebRecorder(): AudioRecorder {
 /** Light tap feedback where the device supports it (Android). iOS web has no haptics API, so nothing happens there. */
 export function haptic(kind: "light" | "success" | "warning" = "light") {
   if (typeof navigator === "undefined" || !("vibrate" in navigator)) return;
-  navigator.vibrate(kind === "light" ? 8 : kind === "success" ? [10, 40, 18] : [20, 60, 20]);
+  try { navigator.vibrate(kind === "light" ? 8 : kind === "success" ? [10, 40, 18] : [20, 60, 20]); } catch { /* Restricted browsers still get visual press feedback. */ }
 }
 
 export interface Device {
