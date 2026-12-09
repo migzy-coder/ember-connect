@@ -14,8 +14,13 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CaptureRouteImport } from './routes/capture'
 import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as ConnectRouteImport } from './routes/connect'
+import { Route as CreditsRouteImport } from './routes/credits'
 import { Route as HomeRouteImport } from './routes/home'
+import { Route as PlansRouteImport } from './routes/plans'
+import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as ReferralsRouteImport } from './routes/referrals'
 import { Route as VoiceRouteImport } from './routes/voice'
+import { Route as WrappedRouteImport } from './routes/wrapped'
 import { Route as NotesIndexRouteImport } from './routes/notes.index'
 import { Route as NotesIdRouteImport } from './routes/notes.$id'
 
@@ -44,14 +49,39 @@ const ConnectRoute = ConnectRouteImport.update({
   path: '/connect',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CreditsRoute = CreditsRouteImport.update({
+  id: '/credits',
+  path: '/credits',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HomeRoute = HomeRouteImport.update({
   id: '/home',
   path: '/home',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PlansRoute = PlansRouteImport.update({
+  id: '/plans',
+  path: '/plans',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProfileRoute = ProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReferralsRoute = ReferralsRouteImport.update({
+  id: '/referrals',
+  path: '/referrals',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VoiceRoute = VoiceRouteImport.update({
   id: '/voice',
   path: '/voice',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WrappedRoute = WrappedRouteImport.update({
+  id: '/wrapped',
+  path: '/wrapped',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotesIndexRoute = NotesIndexRouteImport.update({
@@ -71,8 +101,13 @@ export interface FileRoutesByFullPath {
   '/capture': typeof CaptureRoute
   '/categories': typeof CategoriesRoute
   '/connect': typeof ConnectRoute
+  '/credits': typeof CreditsRoute
   '/home': typeof HomeRoute
+  '/plans': typeof PlansRoute
+  '/profile': typeof ProfileRoute
+  '/referrals': typeof ReferralsRoute
   '/voice': typeof VoiceRoute
+  '/wrapped': typeof WrappedRoute
   '/notes/$id': typeof NotesIdRoute
   '/notes/': typeof NotesIndexRoute
 }
@@ -82,8 +117,13 @@ export interface FileRoutesByTo {
   '/capture': typeof CaptureRoute
   '/categories': typeof CategoriesRoute
   '/connect': typeof ConnectRoute
+  '/credits': typeof CreditsRoute
   '/home': typeof HomeRoute
+  '/plans': typeof PlansRoute
+  '/profile': typeof ProfileRoute
+  '/referrals': typeof ReferralsRoute
   '/voice': typeof VoiceRoute
+  '/wrapped': typeof WrappedRoute
   '/notes/$id': typeof NotesIdRoute
   '/notes': typeof NotesIndexRoute
 }
@@ -94,8 +134,13 @@ export interface FileRoutesById {
   '/capture': typeof CaptureRoute
   '/categories': typeof CategoriesRoute
   '/connect': typeof ConnectRoute
+  '/credits': typeof CreditsRoute
   '/home': typeof HomeRoute
+  '/plans': typeof PlansRoute
+  '/profile': typeof ProfileRoute
+  '/referrals': typeof ReferralsRoute
   '/voice': typeof VoiceRoute
+  '/wrapped': typeof WrappedRoute
   '/notes/$id': typeof NotesIdRoute
   '/notes/': typeof NotesIndexRoute
 }
@@ -107,8 +152,13 @@ export interface FileRouteTypes {
     | '/capture'
     | '/categories'
     | '/connect'
+    | '/credits'
     | '/home'
+    | '/plans'
+    | '/profile'
+    | '/referrals'
     | '/voice'
+    | '/wrapped'
     | '/notes/$id'
     | '/notes/'
   fileRoutesByTo: FileRoutesByTo
@@ -118,8 +168,13 @@ export interface FileRouteTypes {
     | '/capture'
     | '/categories'
     | '/connect'
+    | '/credits'
     | '/home'
+    | '/plans'
+    | '/profile'
+    | '/referrals'
     | '/voice'
+    | '/wrapped'
     | '/notes/$id'
     | '/notes'
   id:
@@ -129,8 +184,13 @@ export interface FileRouteTypes {
     | '/capture'
     | '/categories'
     | '/connect'
+    | '/credits'
     | '/home'
+    | '/plans'
+    | '/profile'
+    | '/referrals'
     | '/voice'
+    | '/wrapped'
     | '/notes/$id'
     | '/notes/'
   fileRoutesById: FileRoutesById
@@ -141,8 +201,13 @@ export interface RootRouteChildren {
   CaptureRoute: typeof CaptureRoute
   CategoriesRoute: typeof CategoriesRoute
   ConnectRoute: typeof ConnectRoute
+  CreditsRoute: typeof CreditsRoute
   HomeRoute: typeof HomeRoute
+  PlansRoute: typeof PlansRoute
+  ProfileRoute: typeof ProfileRoute
+  ReferralsRoute: typeof ReferralsRoute
   VoiceRoute: typeof VoiceRoute
+  WrappedRoute: typeof WrappedRoute
   NotesIdRoute: typeof NotesIdRoute
   NotesIndexRoute: typeof NotesIndexRoute
 }
@@ -184,6 +249,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ConnectRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/credits': {
+      id: '/credits'
+      path: '/credits'
+      fullPath: '/credits'
+      preLoaderRoute: typeof CreditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/home': {
       id: '/home'
       path: '/home'
@@ -191,11 +263,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HomeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/plans': {
+      id: '/plans'
+      path: '/plans'
+      fullPath: '/plans'
+      preLoaderRoute: typeof PlansRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/profile': {
+      id: '/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/referrals': {
+      id: '/referrals'
+      path: '/referrals'
+      fullPath: '/referrals'
+      preLoaderRoute: typeof ReferralsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/voice': {
       id: '/voice'
       path: '/voice'
       fullPath: '/voice'
       preLoaderRoute: typeof VoiceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/wrapped': {
+      id: '/wrapped'
+      path: '/wrapped'
+      fullPath: '/wrapped'
+      preLoaderRoute: typeof WrappedRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notes/': {
@@ -221,8 +321,13 @@ const rootRouteChildren: RootRouteChildren = {
   CaptureRoute: CaptureRoute,
   CategoriesRoute: CategoriesRoute,
   ConnectRoute: ConnectRoute,
+  CreditsRoute: CreditsRoute,
   HomeRoute: HomeRoute,
+  PlansRoute: PlansRoute,
+  ProfileRoute: ProfileRoute,
+  ReferralsRoute: ReferralsRoute,
   VoiceRoute: VoiceRoute,
+  WrappedRoute: WrappedRoute,
   NotesIdRoute: NotesIdRoute,
   NotesIndexRoute: NotesIndexRoute,
 }

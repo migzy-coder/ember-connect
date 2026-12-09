@@ -1,0 +1,12 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { Gift, Share2, UserPlus, CalendarCheck, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import { BackHeader, Screen } from '@/components/ember/Screen';
+import { Pressable } from '@/components/ember/Pressable';
+import { pageHead } from '@/components/ember/meta';
+import { shareText } from '@/lib/platform/share';
+export const Route = createFileRoute('/referrals')({ head: () => pageHead('Invite and earn', 'A preview of Ember’s upcoming referral program for earning premium days.'), component: Referrals });
+function Referrals() {
+  const [message, setMessage] = useState('');
+  return <Screen><BackHeader to="/profile" backLabel="Profile" title="Invite & earn" /><Gift className="mt-7 size-10 text-sage" strokeWidth={1.3} /><h2 className="mt-5 text-[30px] font-semibold leading-tight">Good thoughts<br />travel together.</h2><p className="mt-3 text-sm leading-relaxed text-muted-foreground">Bring a friend to Ember. Premium days are on the horizon.</p><div className="mt-8 border-y border-border py-5"><span className="text-xs font-medium uppercase text-sage">Referral program · Coming soon</span><p className="mt-2 text-lg font-medium">Your rewards will live here.</p></div><div className="mt-5 space-y-5">{[{ Icon: UserPlus, title: 'Invite a friend', text: 'Share Ember with someone who has thoughts to catch.' }, { Icon: CalendarCheck, title: 'They make it a habit', text: 'Proposed qualification: 10 consecutive days using Ember, or a paid subscription.' }, { Icon: Sparkles, title: 'You earn premium days', text: 'Reward duration and final conditions are still being decided.' }].map(({ Icon, title, text }) => <div key={title} className="flex gap-4"><Icon className="mt-1 size-5 shrink-0 text-sage" /><div><h3 className="font-medium">{title}</h3><p className="mt-1 text-sm leading-relaxed text-muted-foreground">{text}</p></div></div>)}</div><Pressable onClick={() => void shareText('Ember', 'Catch a thought with Ember: https://ember-note-bridge.lovable.app').then(setMessage)} className="mt-8 flex items-center justify-center gap-2 rounded-lg bg-primary py-3 font-semibold text-primary-foreground"><Share2 className="size-4" />Share Ember</Pressable><p role="status" className="mt-3 text-center text-xs text-muted-foreground">{message}</p><p className="mt-4 text-xs leading-relaxed text-muted-foreground">Sharing sends the app link, not a tracked referral. Rewards are not active yet.</p></Screen>;
+}

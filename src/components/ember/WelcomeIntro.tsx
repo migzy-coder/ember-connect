@@ -10,7 +10,7 @@ export function WelcomeIntro() {
     let dead = false;
     void import("@/lib/anim/ember-anim.js").then(({ welcome }) => {
       if (dead) return;
-      handle = welcome({ theme: document.documentElement.classList.contains("dark") ? "dark" : "light", autoClose: true, holdMs: 1100 });
+      handle = welcome({ theme: "light", autoClose: true, holdMs: 1100 });
     });
     return () => { dead = true; handle?.close(); };
   }, []);

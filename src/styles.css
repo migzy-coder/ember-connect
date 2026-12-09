@@ -43,6 +43,8 @@
   --color-other: var(--other);
   --color-status-active: var(--status-active);
   --color-flame: var(--flame);
+  --color-welcome-paper: var(--welcome-paper);
+  --color-welcome-ink: var(--welcome-ink);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -87,6 +89,8 @@
 
 /* Light: warm paper, ink text. Dark (default): deep charcoal with elevated surfaces. */
 :root {
+  --welcome-paper: oklch(0.975 0.012 95);
+  --welcome-ink: oklch(0.22 0.012 180);
   --radius: 0.875rem;
   --background: oklch(0.975 0.012 95);
   --foreground: oklch(0.22 0.012 180);
@@ -222,6 +226,13 @@
   padding-bottom: 0;
   overflow: hidden;
 }
+
+/* The arrival always uses Ember's light paper, independently of appearance. */
+.em { --bg: var(--welcome-paper) !important; --ink: var(--welcome-ink) !important; }
+.em-word { letter-spacing: 0 !important; }
+.catch-idea { background: color-mix(in oklch, var(--idea) 14%, var(--card)); border-color: color-mix(in oklch, var(--idea) 30%, var(--border)); }
+.catch-bug { background: color-mix(in oklch, var(--bug) 14%, var(--card)); border-color: color-mix(in oklch, var(--bug) 30%, var(--border)); }
+.catch-other { background: color-mix(in oklch, var(--other) 14%, var(--card)); border-color: color-mix(in oklch, var(--other) 30%, var(--border)); }
 
 @media (max-height: 700px) {
   .voice-focus { padding-block: 0.75rem; }

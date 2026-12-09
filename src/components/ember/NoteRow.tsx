@@ -1,12 +1,12 @@
 import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
-import { Archive, Check } from "lucide-react";
+import { Archive, Bell, Check, Lightbulb, Bug, Bookmark, Laptop, Smartphone } from "lucide-react";
 import { animate, motion, useMotionValue, useTransform, type PanInfo } from "motion/react";
 import { formatWhen, notesService, type Note } from "@/lib/notes-store";
 import { haptic } from "@/lib/platform";
 import { spring } from "@/lib/motion";
 import { typeLabel } from "./NoteBadges";
-import { TypeDot } from "./TypeDot";
+import { cn } from "@/lib/utils";
 
 /** List row: swipe right to complete, left to archive. */
 export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
@@ -29,9 +29,10 @@ export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
 
   const preview = note.body && note.body !== note.title ? note.body : "";
   const done = note.status === "completed";
+  const Icon = note.type === "idea" ? Lightbulb : note.type === "bug" ? Bug : Bookmark;
 
   return (
-    <div className="relative overflow-hidden">
+    <div className="relative overflow-hidden rounded-lg">
       <motion.div style={{ opacity: doneOpacity }} className="absolute inset-y-0 left-0 flex items-center gap-2 pl-5 text-sm font-medium text-idea">
         <Check className="size-5" /> {done ? "Reopen" : "Done"}
       </motion.div>
@@ -49,7 +50,7 @@ export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
         onPointerDown={() => (dragged.current = false)}
         onDragStart={() => (dragged.current = true)}
         onDragEnd={onDragEnd}
-        className="relative touch-pan-y bg-background"
+        className={cn("relative touch-pan-y rounded-lg border", `catch-${note.type}`)}
       >
         <Link
           to="/notes/$id"
@@ -58,18 +59,22 @@ export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
           onClick={(e) => {
             if (dragged.current) e.preventDefault();
           }}
-          className="block px-1 py-3.5 transition-opacity active:opacity-60"
+          className="block p-4 transition-opacity active:opacity-60"
         >
           <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-3">
-            <p className={done ? "truncate font-semibold text-muted-foreground line-through decoration-1" : "truncate font-semibold"}>{note.title}</p>
+            <p className={done ? "break-words font-semibold text-muted-foreground line-through decoration-1" : "break-words font-semibold"}>{note.title}</p>
             <span className="shrink-0 text-xs text-muted-foreground">{meta ?? formatWhen(note.createdAt).split(" · ")[0]}</span>
           </div>
           {preview && <p className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground">{preview}</p>}
+          {note.photoDataUrl && <img src={note.photoDataUrl} alt="Attached catch" className="mt-3 h-32 w-full rounded object-cover" />}
           <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <TypeDot type={note.type} /> {typeLabel[note.type]}
+            <Icon className="size-3.5" /> {typeLabel[note.type]}
             {note.status !== "active" && <span className="capitalize">· {note.status}</span>}
             {note.audioDataUrl && <span>· Voice</span>}
+            {note.photoDataUrl && <span>· Photo</span>}
           </p>
+          {note.reminder && <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Bell className="size-3" /><span className="min-w-0 truncate">{new Date(note.reminder.at).toLocaleDateString()} · {note.reminder.device}</span></p>}
+          <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">{(note.targetDeviceIds ?? ['phone']).includes('phone') && <Smartphone className="size-3" />}{note.targetDeviceIds?.some(id => id !== 'phone') && <Laptop className="size-3" />}</div>
         </Link>
       </motion.div>
     </div>

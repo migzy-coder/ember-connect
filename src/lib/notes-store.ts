@@ -11,7 +11,9 @@ export interface Note {
   type: NoteType;
   status: NoteStatus;
   createdAt: string;
-  reminder?: { at: string; device: string };
+  reminder?: { at: string; device: string; deviceId?: string };
+  targetDeviceIds?: string[];
+  photoDataUrl?: string;
   audioDataUrl?: string;
 }
 

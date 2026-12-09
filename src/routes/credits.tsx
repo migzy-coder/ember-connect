@@ -1,0 +1,6 @@
+import { createFileRoute } from '@tanstack/react-router';
+import { BackHeader, Screen } from '@/components/ember/Screen';
+import { Logo } from '@/components/ember/Logo';
+import { pageHead } from '@/components/ember/meta';
+export const Route = createFileRoute('/credits')({ head: () => pageHead('The people behind Ember', 'Ember was conceived and developed by Miguel Yango, with design by WIRSIY Marie Hustian Nyuydze.'), component: Credits });
+function Credits() { return <Screen><BackHeader to="/profile" backLabel="Profile" title="Credits" /><div className="mt-10"><Logo size="lg" /><h2 className="mt-8 text-[30px] font-semibold leading-tight">A thought brought<br />to life.</h2><p className="mt-3 text-sm leading-relaxed text-muted-foreground">The people behind Ember.</p></div><div className="mt-10 border-y border-border py-6"><p className="text-xs font-medium uppercase text-sage">Concept & development</p><h3 className="mt-2 text-xl font-semibold">Miguel Yango</h3><p className="mt-2 text-sm text-muted-foreground">The original idea and the development of Ember.</p></div><div className="border-b border-border py-6"><p className="text-xs font-medium uppercase text-sage">Design</p><h3 className="mt-2 break-words text-xl font-semibold">WIRSIY Marie Hustian Nyuydze</h3><p className="mt-2 text-sm text-muted-foreground">Ember’s visual design.</p></div></Screen>; }

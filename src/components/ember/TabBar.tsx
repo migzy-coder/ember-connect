@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { Home, Laptop, ListChecks, Mic, NotebookPen, PenLine, Plus } from "lucide-react";
+import { Camera, Home, Mic, NotebookPen, PenLine, Plus, UserRound } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 import { hasDraft } from "@/lib/draft";
@@ -11,9 +11,8 @@ import { Pressable } from "./Pressable";
 
 const tabs = [
   { to: "/home", label: "Home", icon: Home },
-  { to: "/notes", label: "Notes", icon: NotebookPen },
-  { to: "/categories", label: "Lists", icon: ListChecks },
-  { to: "/connect", label: "PC", icon: Laptop },
+  { to: "/notes", label: "Catches", icon: NotebookPen },
+  { to: "/profile", label: "Profile", icon: UserRound },
 ] as const;
 
 export const TAB_PATHS = tabs.map((t) => t.to as string);
@@ -22,9 +21,10 @@ export function TabBar() {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  const go = (to: "/capture" | "/voice") => {
+  const go = (to: "/capture" | "/voice", photo = false) => {
     setOpen(false);
-    void navigate({ to });
+    if (photo) void navigate({ to: "/capture", search: { photo: true } });
+    else void navigate({ to });
   };
   const left = tabs.slice(0, 2);
   const right = tabs.slice(2);
@@ -64,7 +64,7 @@ export function TabBar() {
             onClick={() => {
               setOpen(true);
             }}
-            className="mx-1 grid size-13 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-float"
+            className="mx-3 grid size-13 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-float"
           >
             <motion.span animate={{ rotate: open ? 45 : 0 }} transition={spring.snappy}>
               <Plus className="size-6" strokeWidth={2.4} />
@@ -77,6 +77,7 @@ export function TabBar() {
         <div className="flex flex-col gap-1 pb-2">
           <SheetAction icon={<PenLine className="size-5" />} label={draft ? "Continue your draft" : "Write"} hint={draft ? "Your unsaved note is waiting" : "Type a thought, idea or bug"} onClick={() => go("/capture")} />
           <SheetAction icon={<Mic className="size-5" />} label="Voice" hint="Speak it — Ember keeps the recording" onClick={() => go("/voice")} />
+          <SheetAction icon={<Camera className="size-5" />} label="Photo catch" hint="A screenshot or photo, with your context" onClick={() => go("/capture", true)} />
         </div>
       </Sheet>
     </>

@@ -82,7 +82,7 @@ export function BackHeader({
   trailing,
 }: {
   title?: string;
-  to?: "/home" | "/notes" | "/categories";
+  to?: "/home" | "/notes" | "/categories" | "/profile";
   backLabel?: string;
   trailing?: ReactNode;
 }) {

@@ -7,10 +7,13 @@ export interface Draft {
   audio: string | null;
   type: NoteType | null;
   remindAt: string | null;
+  reminderDeviceId?: string;
+  targetDeviceIds?: string[];
+  photo?: string | null;
 }
 
 const KEY = "ember.draft.v1";
-const empty: Draft = { text: "", audio: null, type: null, remindAt: null };
+const empty: Draft = { text: "", audio: null, type: null, remindAt: null, targetDeviceIds: ["phone"], reminderDeviceId: "phone", photo: null };
 
 export function loadDraft(): Draft {
   const raw = localStorageAdapter.get(KEY);
@@ -23,7 +26,7 @@ export function loadDraft(): Draft {
 }
 
 export function saveDraft(d: Draft) {
-  if (!d.text.trim() && !d.audio && !d.remindAt) return clearDraft();
+  if (!d.text.trim() && !d.audio && !d.remindAt && !d.photo) return clearDraft();
   localStorageAdapter.set(KEY, JSON.stringify(d));
 }
 
@@ -33,5 +36,5 @@ export function clearDraft() {
 
 export function hasDraft() {
   const draft = loadDraft();
-  return draft.text.trim().length > 0 || draft.audio !== null;
+  return draft.text.trim().length > 0 || draft.audio !== null || Boolean(draft.photo);
 }
