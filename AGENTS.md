@@ -37,3 +37,7 @@ use the editor.
 - Screen owns edge-back gestures and reads history direction from NavigationMotion; shared navigation stays consistent without per-page gesture logic.
 - Capture uses the visual viewport adapter and a flex toolbar inside its visible height; software keyboards cannot cover the editor controls.
 - Bottom sheets render in a body portal with focus containment and scroll locking; screen transforms must not reposition modal overlays.
+- Local workspace labels and rollout presentation previews live behind platform adapters; they never establish account roles, real pairing or subscription entitlements.
+- Catch destinations use explicit device IDs; reminder and photo editors share the existing notes service so remote delivery can be connected without rewriting screens.
+- Product pricing and referral constants live in a shared configuration module; views and rule tests consume the same values.
+- Annual sharing exports aggregate counts only, never catch text or photo attachments, to preserve privacy.

@@ -25,6 +25,7 @@ export interface NotesService {
   get(id: string): Note | undefined;
   create(input: NewNote): Note;
   update(id: string, patch: Partial<Omit<Note, "id">>): void;
+  clearReminder(id: string): void;
   remove(id: string): void;
   subscribe(cb: () => void): () => void;
 }
@@ -66,8 +67,8 @@ function load(): Note[] {
 }
 
 function save(next: Note[]) {
-  cache = next;
   localStorageAdapter.set(KEY, JSON.stringify(next));
+  cache = next;
   listeners.forEach((l) => l());
 }
 
@@ -85,6 +86,7 @@ export const localNotesService: NotesService = {
     return note;
   },
   update: (id, patch) => save(load().map((n) => (n.id === id ? { ...n, ...patch } : n))),
+  clearReminder: (id) => save(load().map(n => { if (n.id !== id) return n; const { reminder, ...rest } = n; void reminder; return rest; })),
   remove: (id) => save(load().filter((n) => n.id !== id)),
   subscribe: (cb) => {
     listeners.add(cb);

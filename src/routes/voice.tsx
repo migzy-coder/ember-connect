@@ -58,10 +58,8 @@ function Voice() {
   const save = () => {
     if (!audio) return;
     try {
-      const note = notesService.create({ title: "Voice note", body: "", type: "other", audioDataUrl: audio });
-      const d = loadDraft(); saveDraft({ ...d, audio: null });
-      setState("saved"); haptic("success");
-      setTimeout(() => void navigate({ to: "/notes/$id", params: { id: note.id } }), 550);
+      saveDraft({ ...loadDraft(), audio });
+      void navigate({ to: "/capture" });
     } catch { setError("Your recording couldn’t be saved. Please try again."); }
   };
   const label: Record<State, string> = { idle: "A thought, out loud.", starting: "Opening microphone…", recording: "Listening", paused: "Take your time", processing: "Keeping your recording…", ready: "Ready to keep", saved: "Voice kept.", error: "Let’s try again" };

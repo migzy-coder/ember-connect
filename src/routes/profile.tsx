@@ -17,6 +17,7 @@ function Profile() {
     { to: '/plans', title: 'Ember plans', subtitle: 'Free, Plus & Studio', icon: Sparkles },
     { to: '/referrals', title: 'Invite & earn', subtitle: 'A little Ember, shared', icon: Gift },
     { to: '/wrapped', title: 'My year in catches', subtitle: 'Your thoughts, in perspective', icon: ChartNoAxesCombined },
+    { to: '/admin', title: 'Admin preview', subtitle: 'Local version 2 rollout controls', icon: ShieldCheck },
     { to: '/credits', title: 'The people behind Ember', subtitle: 'Concept, development & design', icon: Heart },
   ] as const;
   return <Screen tabs><LargeTitle title="Profile" subtitle="Make Ember yours" />

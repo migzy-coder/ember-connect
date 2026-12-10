@@ -41,7 +41,7 @@ function Home() {
       <p className="text-sm text-muted-foreground">A little space for what’s on your mind.</p>
       <section className="mt-7 border-l-2 border-sage pl-4">
         <p className="flex items-center gap-2 text-xs font-medium uppercase text-sage">Welcome back <ArrowUpRight className="size-3.5" /></p>
-        <Link to={draft ? "/capture" : "/categories"} search={draft ? {} : { status: "active" }} className="mt-1 flex items-center justify-between gap-3 py-1 active:opacity-60">
+        <Link to={draft ? "/capture" : "/notes"} search={draft ? {} : { status: "active" }} className="mt-1 flex items-center justify-between gap-3 py-1 active:opacity-60">
           <div className="min-w-0">
             <h2 className="text-lg font-medium">{draft ? "Your thought is still here" : "Pick up where you left off"}</h2>
             <p className="mt-0.5 text-sm text-muted-foreground">{draft ? "Continue your unsaved draft" : `${active} thoughts waiting to become something.`}</p>
@@ -62,7 +62,7 @@ function Home() {
           <h2 className="text-lg font-semibold">Recent captures</h2>
           <Link to="/notes" className="flex items-center gap-0.5 py-2 text-xs text-muted-foreground">See all <ChevronRight className="size-3.5" /></Link>
         </div>
-        <div className="divide-y divide-border">
+        <div className="space-y-3">
           <AnimatePresence initial={false}>{recent.map((note, i) => <motion.div layout key={note.id} {...listItem(i)} exit={{ opacity: 0, height: 0 }}><NoteRow note={note} /></motion.div>)}</AnimatePresence>
           {!recent.length && <p className="py-6 text-sm text-muted-foreground">Your next idea starts here.</p>}
         </div>
@@ -71,7 +71,7 @@ function Home() {
         <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold"><Bell className="size-4 text-sage" /> Reminders</h2>
         {reminders.map((n) => <Link key={n.id} to="/notes/$id" params={{ id: n.id }} className="flex items-center gap-3 border-t border-border py-3">
           <span className="h-8 w-0.5 rounded-full bg-other" />
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{n.title}</span><span className="block text-xs text-muted-foreground">{n.reminder && new Date(n.reminder.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · On your PC</span></span>
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{n.title}</span><span className="block text-xs text-muted-foreground">{n.reminder && new Date(n.reminder.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {n.reminder?.device}</span></span>
           <ChevronRight className="size-4 text-muted-foreground" />
         </Link>)}
       </section>}

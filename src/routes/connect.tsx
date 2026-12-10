@@ -1,33 +1,30 @@
-import { EmberThinking } from "@/components/ember/EmberThinking";
-import { createFileRoute } from "@tanstack/react-router";
-import { Copy, Laptop, Smartphone } from "lucide-react";
-import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { LargeTitle, Screen } from "@/components/ember/Screen";
-import { AppMenu } from "@/components/ember/Menu";
-import { Pressable } from "@/components/ember/Pressable";
-import { pageHead } from "@/components/ember/meta";
-import { createPairingCode } from "@/lib/platform";
-import { copyText } from "@/lib/platform/clipboard";
-
-export const Route = createFileRoute("/connect")({ head: () => pageHead("Your devices", "Keep Ember with you on your phone and prepare to connect your PC."), component: Connect });
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { Laptop, Plus, Smartphone, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { BackHeader, Screen } from '@/components/ember/Screen';
+import { Pressable } from '@/components/ember/Pressable';
+import { Segmented } from '@/components/ember/Segmented';
+import { Sheet } from '@/components/ember/Sheet';
+import { pageHead } from '@/components/ember/meta';
+import { useWorkspace, workspaceService, type CatchDevice } from '@/lib/platform/workspace';
+import { canAddComputer, type Plan } from '@/lib/catch-rules';
+export const Route = createFileRoute('/connect')({
+  validateSearch: (s: Record<string, unknown>): { preview?: Plan } => { const p = s['preview']; return p === 'free' || p === 'plus' || p === 'studio' ? { preview: p } : {}; },
+  head: () => pageHead('Your devices', 'Choose separate destinations for work and home catches and preview Ember’s device connections.'), component: Connect,
+});
 function Connect() {
-  const [pair, setPair] = useState<{ code: string; expiresAt: number } | null>(null);
-  const [left, setLeft] = useState(0);
-  const [copied, setCopied] = useState(false);
-  const [making, setMaking] = useState(false);
-  useEffect(() => {
-    if (!pair) return;
-    const timer = setInterval(() => { const seconds = Math.max(0, Math.ceil((pair.expiresAt - Date.now()) / 1000)); setLeft(seconds); if (!seconds) setPair(null); }, 1000);
-    return () => clearInterval(timer);
-  }, [pair]);
-  return <Screen tabs>
-    <LargeTitle title="Your devices" subtitle="A thought can travel with you" trailing={<AppMenu />} />
-    <div className="my-10 flex items-center justify-center gap-6 text-sage"><Smartphone className="size-10" strokeWidth={1.2} /><span className="w-12 border-t border-dashed border-border" /><Laptop className="size-13" strokeWidth={1.2} /></div>
-    <h2 className="text-center text-xl font-medium">Phone now. PC next.</h2><p className="mx-auto mt-3 max-w-xs text-center text-sm leading-relaxed text-muted-foreground">Your notes stay on this device. PC pairing will be available once your sync service is connected.</p>
-    <AnimatePresence mode="wait">{pair ? <motion.div key={pair.code} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mt-7 text-center"><p className="text-xs text-muted-foreground">Preview pairing code</p><p className="mt-2 font-mono text-4xl font-light">{pair.code}</p><p className="mt-2 text-xs text-muted-foreground">Expires in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}</p><Pressable aria-label="Copy pairing code" onClick={() => void copyText(pair.code).then((ok) => setCopied(ok))} className="mx-auto mt-2 flex items-center gap-2 py-2 text-sm text-muted-foreground"><Copy className="size-3.5" />{copied ? "Copied" : "Copy"}</Pressable></motion.div> : making ? <motion.div key="making" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="mt-7 flex flex-col items-center gap-2 text-xs text-muted-foreground"><EmberThinking size={40} />Creating a code…</motion.div> : <motion.div key="none" className="mt-8" />}</AnimatePresence>
-    <Pressable disabled={making} onClick={() => { setMaking(true); setPair(null); setTimeout(() => { setPair(createPairingCode()); setLeft(300); setCopied(false); setMaking(false); }, 1200); }} className="mx-auto mt-5 rounded-xl bg-secondary px-5 py-3 text-sm font-medium">{pair ? "New preview code" : "Preview pairing"}</Pressable>
-    <h2 className="mt-10 text-lg font-semibold">On this device</h2><div className="mt-3 flex items-center gap-3 border-y border-border py-4"><Smartphone className="size-5 text-muted-foreground" /><div><p className="text-sm font-medium">Ember on your phone</p><p className="mt-0.5 text-xs text-muted-foreground">Local notes · Not syncing</p></div></div>
-    <p className="mt-8 text-xs leading-relaxed text-muted-foreground">On iPhone, open in Safari and choose Share → Add to Home Screen.</p>
+  const workspace = useWorkspace(); const plan = Route.useSearch().preview ?? 'free'; const navigate = Route.useNavigate();
+  const [open, setOpen] = useState(false); const [name, setName] = useState(''); const [editing, setEditing] = useState<CatchDevice | null>(null); const [error, setError] = useState('');
+  const add = () => { setName(''); setEditing(null); setError(''); setOpen(true); };
+  const save = () => { try { if (editing) workspaceService.renameComputer(editing.id, name); else workspaceService.addComputer(name, plan); setOpen(false); } catch(e) { setError(e instanceof Error ? e.message : 'Could not save this computer.'); } };
+  return <Screen><BackHeader to="/profile" backLabel="Profile" title="My devices" /><h2 className="mt-5 text-[30px] font-semibold leading-tight">Work here.<br />Think everywhere.</h2><p className="mt-3 text-sm leading-relaxed text-muted-foreground">Give each computer its own place. Choose where each catch belongs.</p>
+    <div className="mt-6 border-y border-border py-4"><p className="mb-3 text-xs font-medium uppercase text-sage">Device allowance preview</p><Segmented<Plan> label="Preview plan" value={plan} onChange={p => void navigate({ to: '.', search: { preview: p }, replace: true })} options={[{ id: 'free', label: 'Free' }, { id: 'plus', label: 'Plus' }, { id: 'studio', label: 'Studio' }]} /><p className="mt-3 text-xs text-muted-foreground">{plan === 'free' ? 'Phone + one computer' : 'Multiple computer destinations · paid plan preview'}</p></div>
+    <div className="mt-5 flex items-center gap-3 border-b border-border py-4"><Smartphone className="size-6 text-sage" /><div><p className="font-medium">This phone</p><p className="mt-1 text-xs text-muted-foreground">Local catches · Not syncing</p></div></div>
+    {workspace.computers.map(d => <div key={d.id} className="flex items-center gap-3 border-b border-border py-3"><Laptop className="size-6 shrink-0 text-sage" /><Pressable aria-label={`Edit ${d.name}`} onClick={() => { setEditing(d); setName(d.name); setError(''); setOpen(true); }} className="min-w-0 flex-1 text-left"><span className="block break-words font-medium">{d.name}</span><span className="mt-1 block text-xs text-muted-foreground">Destination preview · Not connected</span></Pressable><Pressable aria-label={`Remove ${d.name}`} onClick={() => { try { workspaceService.removeComputer(d.id); } catch { setError('Could not remove this destination.'); } }} className="grid size-11 shrink-0 place-items-center text-muted-foreground"><Trash2 className="size-4" /></Pressable></div>)}
+    <Pressable onClick={add} disabled={!canAddComputer(plan, workspace.computers.length)} className="mt-5 flex items-center justify-center gap-2 rounded-lg bg-secondary py-3 text-sm font-semibold disabled:opacity-40"><Plus className="size-4" />Add a computer destination</Pressable>
+    {!canAddComputer(plan, workspace.computers.length) && <Link to="/plans" className="mt-3 text-center text-xs text-muted-foreground underline">Free includes one computer · View paid plans</Link>}
+    <p className="mt-6 text-xs leading-relaxed text-muted-foreground">These are local destination labels, not paired machines. Actual pairing and sync await connection. Switching a preview plan does not buy or activate a subscription.</p>
+    {error && !open && <p role="alert" className="mt-3 text-sm text-bug">{error}</p>}
+    <Sheet open={open} onClose={() => setOpen(false)} title={editing ? 'Rename computer' : 'A place for this catch'}><form onSubmit={e => { e.preventDefault(); save(); }} className="space-y-4 px-2 pb-3"><label className="block text-sm">Computer name<input required maxLength={60} aria-label="Computer name" value={name} onChange={e => setName(e.target.value)} placeholder="Work computer or Home computer" className="mt-2 h-12 w-full rounded-lg bg-secondary px-3" /></label>{error && <p role="alert" className="text-sm text-bug">{error}</p>}<Pressable type="submit" className="w-full rounded-lg bg-primary py-3 font-semibold text-primary-foreground">{editing ? 'Save name' : 'Add destination'}</Pressable></form></Sheet>
   </Screen>;
 }
