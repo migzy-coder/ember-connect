@@ -61,14 +61,14 @@ function preventHtmlCaching(response: Response): Response {
 async function handleWindowsDownloadRedirect(): Promise<Response> {
   const fallback = "https://github.com/migzy-coder/ember-connect/releases/latest";
   try {
-    const res = await fetch("https://github.com/migzy-coder/ember-connect/releases/latest/download/latest.json", {
-      headers: { "user-agent": "ember-connect" },
+    const res = await fetch("https://api.github.com/repos/migzy-coder/ember-connect/releases/latest", {
+      headers: { "user-agent": "ember-connect", accept: "application/vnd.github+json" },
     });
     if (res.ok) {
-      const data = (await res.json()) as { platforms?: Record<string, { url?: string }> };
-      const exeUrl = data.platforms?.["windows-x86_64"]?.url;
-      if (exeUrl && exeUrl.startsWith("https://")) {
-        return Response.redirect(exeUrl, 302);
+      const data = (await res.json()) as { assets?: Array<{ name?: string; browser_download_url?: string }> };
+      const exe = data.assets?.find((a) => a.name?.endsWith(".exe") && a.browser_download_url?.startsWith("https://"));
+      if (exe?.browser_download_url) {
+        return Response.redirect(exe.browser_download_url, 302);
       }
     }
   } catch (error) {
