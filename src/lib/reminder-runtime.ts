@@ -134,7 +134,10 @@ export function startReminderRuntime() {
   unsubscribe = notesService.subscribe(schedule);
   const onOnline = () => { void syncQueue.flush().catch(() => {}); };
   window.addEventListener("online", onOnline);
-  const syncInterval = setInterval(onOnline, 30_000);
+  const syncInterval = setInterval(() => {
+    schedule();
+    onOnline();
+  }, 15_000);
   return () => {
     started = false; unsubscribe?.(); unsubscribe = undefined;
     for (const timer of timers.values()) clearTimeout(timer); timers.clear();

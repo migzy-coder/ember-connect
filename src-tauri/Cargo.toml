@@ -1,6 +1,6 @@
 [package]
 name = "ember-desktop"
-version = "1.0.3"
+version = "1.0.4"
 description = "Ember desktop app"
 authors = ["Ember"]
 edition = "2021"
@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 serde_json = "1"
 tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
