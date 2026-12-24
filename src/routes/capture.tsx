@@ -11,7 +11,9 @@ import { preparePhoto } from "@/lib/platform/photo";
 import { futureReminder } from "@/lib/catch-rules";
 import { pageHead } from "@/components/ember/meta";
 import { clearDraft, loadDraft, saveDraft, type Draft } from "@/lib/draft";
-import { guessType, notesService } from "@/lib/notes-store";
+import { guessType, notesService, type NoteType } from "@/lib/notes-store";
+import { TypeDot } from "@/components/ember/TypeDot";
+import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/platform";
 import { useKeyboardViewport } from "@/lib/platform/keyboard";
 import { FileUploadAnimation } from "@/components/ember/FileUploadAnimation";
@@ -97,6 +99,27 @@ function Capture() {
       </header>
       <input ref={file} type="file" accept="image/*" capture="environment" aria-label="Catch photo" className="hidden" onChange={e => { const selected = e.target.files?.[0]; if (!selected) return; void preparePhoto(selected).then(photo => update({ photo })).catch(e => setError(e instanceof Error ? e.message : "Could not open this photo.")); e.target.value = ""; }} />
       <input ref={attachmentFile} type="file" aria-label="Attach a file to this reminder" className="hidden" onChange={e => { const selected = e.target.files?.[0]; if (selected) attachFile(selected); e.target.value = ""; }} />
+      <div className="mt-2 flex shrink-0 items-center gap-2" role="group" aria-label={fr ? 'Type de pensée' : 'Catch type'}>
+        {(["idea", "bug", "other"] as NoteType[]).map((kind) => {
+          const active = draft.type === kind;
+          const label = fr ? (kind === "idea" ? "Idée" : kind === "bug" ? "Bug" : "Autre") : (kind === "idea" ? "Idea" : kind === "bug" ? "Bug" : "Other");
+          return (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={active}
+              onClick={() => update({ type: active ? null : kind })}
+              className={cn(
+                "inline-flex min-h-9 items-center gap-2 rounded-full border px-3.5 text-xs font-medium transition-colors",
+                active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-secondary/60 text-muted-foreground",
+              )}
+            >
+              <TypeDot type={kind} />
+              {label}
+            </button>
+          );
+        })}
+      </div>
       {photoMode && !draft.photo && <Pressable onClick={() => file.current?.click()} className="mt-4 flex items-center justify-center gap-2 rounded-lg border border-dashed border-border bg-secondary py-8"><Camera className="size-6" />{fr ? 'Prendre ou choisir une photo' : 'Snap or choose a photo'}</Pressable>}
       {draft.photo && <div className="relative mt-3 shrink-0"><img src={draft.photo} alt="Reminder attachment" className="max-h-44 w-full rounded-lg object-contain" /><Pressable aria-label="Remove photo" onClick={() => update({ photo: null })} className="absolute top-1 right-1 grid size-11 place-items-center rounded-full bg-background/90"><X className="size-4" /></Pressable></div>}
       {draft.attachment && <div className="my-2 flex items-center gap-3 rounded-lg bg-secondary px-3 py-2"><Paperclip className="size-4 shrink-0 text-sage" /><span className="min-w-0 flex-1 truncate text-sm">{draft.attachment.name}</span><Pressable aria-label="Remove attached file" onClick={() => update({ attachment: null })}><X className="size-4" /></Pressable></div>}
