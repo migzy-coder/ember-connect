@@ -58,6 +58,25 @@ function preventHtmlCaching(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
+async function handleWindowsDownloadRedirect(): Promise<Response> {
+  const fallback = "https://github.com/migzy-coder/ember-connect/releases/latest";
+  try {
+    const res = await fetch("https://github.com/migzy-coder/ember-connect/releases/latest/download/latest.json", {
+      headers: { "user-agent": "ember-connect" },
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { platforms?: Record<string, { url?: string }> };
+      const exeUrl = data.platforms?.["windows-x86_64"]?.url;
+      if (exeUrl && exeUrl.startsWith("https://")) {
+        return Response.redirect(exeUrl, 302);
+      }
+    }
+  } catch (error) {
+    console.warn("Could not resolve latest Windows installer URL", error);
+  }
+  return Response.redirect(fallback, 302);
+}
+
 // Hosting compresses every response at the edge. Never compress a body (gzip, brotli,
 // CompressionStream) or set content-encoding here or in a server route: the body gets encoded
 // twice and renders garbled.
@@ -65,6 +84,7 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
+      if (url.pathname === "/api/download/windows") return await handleWindowsDownloadRedirect();
       if (url.pathname === "/api/webhooks/clerk") return await handleClerkWebhook(request, env as Parameters<typeof handleClerkWebhook>[1]);
       if (url.pathname === "/api/ai/reflection") return await handleAiReflection(request, env as Parameters<typeof handleAiReflection>[1]);
       if (url.pathname === "/api/sync") return await handleSync(request, env as ServerEnv);

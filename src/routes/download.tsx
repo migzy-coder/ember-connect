@@ -8,7 +8,7 @@ import { useLocale } from "@/lib/locale";
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
 
-const WINDOWS_RELEASE_URL = "https://github.com/migzy-coder/ember-connect/releases/latest";
+const WINDOWS_DOWNLOAD_URL = "/api/download/windows";
 
 export const Route = createFileRoute("/download")({
   head: () => pageHead("Download Ember", "Get Ember on Windows, iPhone, and Android with automatic updates."),
@@ -87,9 +87,7 @@ function DownloadPage() {
                   : "Runs in your system tray with native Windows notifications and automatic updates."}
               </p>
               <a
-                href={WINDOWS_RELEASE_URL}
-                target="_blank"
-                rel="noreferrer"
+                href={WINDOWS_DOWNLOAD_URL}
                 className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
               >
                 <Download className="size-4" />
