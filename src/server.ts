@@ -2,6 +2,13 @@ import "./lib/error-capture";
 
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+import { handleClerkWebhook } from "./lib/server/clerk-webhook";
+import { handleAiReflection } from "./lib/server/ai-reflection";
+import { handleDevices } from "./lib/server/devices";
+import { handlePush } from "./lib/server/push";
+import { runDueReminderPush } from "./lib/server/reminder-cron";
+import { handleSync } from "./lib/server/sync";
+import type { ServerEnv } from "./lib/server/db";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -44,15 +51,28 @@ function isH3SwallowedErrorBody(body: string): boolean {
   }
 }
 
+function preventHtmlCaching(response: Response): Response {
+  if (!(response.headers.get("content-type") ?? "").includes("text/html")) return response;
+  const headers = new Headers(response.headers);
+  headers.set("Cache-Control", "no-cache");
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 // Hosting compresses every response at the edge. Never compress a body (gzip, brotli,
 // CompressionStream) or set content-encoding here or in a server route: the body gets encoded
 // twice and renders garbled.
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/webhooks/clerk") return await handleClerkWebhook(request, env as Parameters<typeof handleClerkWebhook>[1]);
+      if (url.pathname === "/api/ai/reflection") return await handleAiReflection(request, env as Parameters<typeof handleAiReflection>[1]);
+      if (url.pathname === "/api/sync") return await handleSync(request, env as ServerEnv);
+      if (url.pathname === "/api/devices") return await handleDevices(request, env as ServerEnv);
+      if (url.pathname.startsWith("/api/push/")) return await handlePush(request, env as ServerEnv, url.pathname);
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return await normalizeCatastrophicSsrResponse(response);
+      return preventHtmlCaching(await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
       return new Response(renderErrorPage(), {
@@ -60,5 +80,8 @@ export default {
         headers: { "content-type": "text/html; charset=utf-8" },
       });
     }
+  },
+  scheduled(_controller: unknown, env: ServerEnv, ctx: { waitUntil(p: Promise<unknown>): void }) {
+    ctx.waitUntil(runDueReminderPush(env));
   },
 };

@@ -1,0 +1,19 @@
+[package]
+name = "ember-desktop"
+version = "1.0.2"
+description = "Ember desktop app"
+authors = ["Ember"]
+edition = "2021"
+
+[lib]
+name = "ember_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
+tauri-plugin-process = "2"
+tauri-plugin-updater = "2"

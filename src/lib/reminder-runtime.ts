@@ -1,0 +1,146 @@
+import { focusMode } from "./focus-mode";
+import { getCurrentPlan, hasFeature } from "./entitlements";
+import { notesService } from "./notes-store";
+import { localStorageAdapter } from "./platform/storage";
+import { getLocalDevice } from "./platform/workspace";
+import { ensurePushSubscription } from "./push-client";
+import { syncQueue } from "./sync-queue";
+
+const NOTIFIED_KEY = "ember.notified-reminders.v1";
+const LOCATION_STATE_KEY = "ember.location-state.v1";
+const timers = new Map<string, ReturnType<typeof setTimeout>>();
+let unsubscribe: (() => void) | undefined;
+let watchId: number | undefined;
+let started = false;
+
+function readSet(key: string): Record<string, number | boolean> { try { return JSON.parse(localStorageAdapter.get(key) ?? "{}") as Record<string, number | boolean>; } catch { return {}; } }
+function writeSet(key: string, value: Record<string, number | boolean>) { try { localStorageAdapter.set(key, JSON.stringify(value)); } catch { /* Notifications are best effort when local storage is full. */ } }
+async function notify(noteId: string, title: string, body: string) {
+  if (focusMode.active()) { setTimeout(() => void notify(noteId, title, body), 60_000); return; }
+  const sent = readSet(NOTIFIED_KEY);
+  const today = new Date().toISOString().slice(0, 10);
+  if (sent[noteId] === true || sent[`${noteId}:${today}`] === true) return;
+
+  if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+    try {
+      const notif = await import("@tauri-apps/plugin-notification");
+      let granted = await notif.isPermissionGranted();
+      if (!granted) granted = (await notif.requestPermission()) === "granted";
+      if (granted) {
+        notif.sendNotification({ title, body });
+        sent[`${noteId}:${today}`] = true; writeSet(NOTIFIED_KEY, sent);
+        return;
+      }
+    } catch { /* Fall back to WebView Notification API below. */ }
+  }
+
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  try {
+    const options = { body, tag: `ember-${noteId}`, icon: "/icon-192.png", data: { noteId } };
+    const registration = "serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : undefined;
+    if (registration?.showNotification) {
+      await registration.showNotification(title, options);
+    } else {
+      const notification = new Notification(title, options);
+      notification.onclick = () => { window.focus(); window.location.assign(`/notes/${encodeURIComponent(noteId)}`); };
+    }
+    sent[`${noteId}:${today}`] = true; writeSet(NOTIFIED_KEY, sent);
+  } catch { /* Browser or OS notification settings can refuse display. */ }
+}
+
+function matchesCurrentDevice(deviceId: string | undefined, localId: string): boolean {
+  if (!deviceId || deviceId === "all" || deviceId === "phone") return true;
+  return deviceId === localId;
+}
+
+function schedule() {
+  for (const timer of timers.values()) clearTimeout(timer);
+  timers.clear();
+  const now = Date.now();
+  const notified = readSet(NOTIFIED_KEY);
+  const localId = getLocalDevice().id;
+  for (const note of notesService.list()) {
+    if (!note.reminder || note.status === "completed" || note.status === "archived") continue;
+    if (!matchesCurrentDevice(note.reminder.deviceId, localId)) continue;
+    const due = new Date(note.reminder.at).getTime();
+    if (!Number.isFinite(due)) continue;
+    const today = new Date().toISOString().slice(0, 10);
+    const key = `${note.id}:${today}`;
+    if (due <= now) {
+      if (due > now - 10 * 60_000 && notified[key] !== true) void notify(note.id, note.title, note.body || "Your reminder is due.");
+      continue;
+    }
+    const delay = Math.min(due - now, 2_147_000_000);
+    timers.set(note.id, setTimeout(() => {
+      const current = notesService.get(note.id);
+      if (current?.reminder && current.status !== "completed" && current.status !== "archived") void notify(note.id, current.title, current.body || "Your reminder is due.");
+      schedule();
+    }, delay));
+  }
+}
+
+function distanceMeters(aLat: number, aLon: number, bLat: number, bLon: number) {
+  const rad = Math.PI / 180;
+  const dLat = (bLat - aLat) * rad; const dLon = (bLon - aLon) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * rad) * Math.cos(bLat * rad) * Math.sin(dLon / 2) ** 2;
+  return 6_371_000 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function startLocationWatch() {
+  if (watchId !== undefined || !hasFeature("location-reminders") || !navigator.geolocation) return;
+  try {
+    watchId = navigator.geolocation.watchPosition(({ coords }) => {
+      const states = readSet(LOCATION_STATE_KEY);
+      for (const note of notesService.list()) {
+        const location = note.reminder?.location;
+        if (!location || note.status === "completed" || note.status === "archived") continue;
+        const inside = distanceMeters(coords.latitude, coords.longitude, location.latitude, location.longitude) <= location.radiusMeters;
+        const previous = states[note.id];
+        if (typeof previous === "boolean" && previous !== inside && (inside ? location.trigger === "arrive" : location.trigger === "leave")) {
+          notify(note.id, note.title, `${inside ? "You arrived at" : "You left"} ${location.label}.`);
+        }
+        states[note.id] = inside;
+      }
+      writeSet(LOCATION_STATE_KEY, states);
+    }, () => { watchId = undefined; }, { enableHighAccuracy: false, maximumAge: 30_000, timeout: 20_000 });
+  } catch { watchId = undefined; }
+}
+
+export async function requestNotificationPermission() {
+  if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+    try {
+      const notif = await import("@tauri-apps/plugin-notification");
+      const granted = (await notif.requestPermission()) === "granted";
+      schedule();
+      return granted ? "granted" : "denied";
+    } catch { /* Fall through to standard Notification API */ }
+  }
+  if (typeof Notification === "undefined") return "unsupported";
+  const permission = await Notification.requestPermission();
+  if (permission === "granted") void ensurePushSubscription();
+  schedule();
+  return permission;
+}
+
+export async function requestLocationPermission() {
+  if (!navigator.geolocation) return false;
+  return new Promise<boolean>((resolve) => navigator.geolocation.getCurrentPosition(() => { startLocationWatch(); resolve(true); }, () => resolve(false), { timeout: 15_000 }));
+}
+
+export function startReminderRuntime() {
+  if (started || typeof window === "undefined") return () => {};
+  started = true;
+  schedule(); startLocationWatch();
+  unsubscribe = notesService.subscribe(schedule);
+  const onOnline = () => { void syncQueue.flush().catch(() => {}); };
+  window.addEventListener("online", onOnline);
+  const syncInterval = setInterval(onOnline, 30_000);
+  return () => {
+    started = false; unsubscribe?.(); unsubscribe = undefined;
+    for (const timer of timers.values()) clearTimeout(timer); timers.clear();
+    if (watchId !== undefined) navigator.geolocation?.clearWatch(watchId); watchId = undefined;
+    window.removeEventListener("online", onOnline); clearInterval(syncInterval);
+  };
+}
+
+export function currentPlanForReminderRuntime() { return getCurrentPlan(); }

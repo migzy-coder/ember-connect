@@ -1,5 +1,6 @@
 import { localStorageAdapter } from "./platform/storage";
-import type { NoteType } from "./notes-store";
+import type { NoteFileAttachment, NoteType } from "./notes-store";
+import type { ReminderLocation, ReminderPriority, ReminderRecurrence } from "./notes-store";
 
 /** Unsaved capture text, kept so an accidental dismiss never loses a thought. */
 export interface Draft {
@@ -10,10 +11,14 @@ export interface Draft {
   reminderDeviceId?: string;
   targetDeviceIds?: string[];
   photo?: string | null;
+  recurrence?: ReminderRecurrence | undefined;
+  location?: ReminderLocation | undefined;
+  priority?: ReminderPriority;
+  attachment?: NoteFileAttachment | null;
 }
 
 const KEY = "ember.draft.v1";
-const empty: Draft = { text: "", audio: null, type: null, remindAt: null, targetDeviceIds: ["phone"], reminderDeviceId: "phone", photo: null };
+const empty: Draft = { text: "", audio: null, type: null, remindAt: null, targetDeviceIds: ["phone"], reminderDeviceId: "phone", photo: null, priority: "normal" };
 
 export function loadDraft(): Draft {
   const raw = localStorageAdapter.get(KEY);
@@ -26,7 +31,7 @@ export function loadDraft(): Draft {
 }
 
 export function saveDraft(d: Draft) {
-  if (!d.text.trim() && !d.audio && !d.remindAt && !d.photo) return clearDraft();
+  if (!d.text.trim() && !d.audio && !d.remindAt && !d.photo && !d.attachment && !d.recurrence && !d.location) return clearDraft();
   localStorageAdapter.set(KEY, JSON.stringify(d));
 }
 
@@ -36,5 +41,5 @@ export function clearDraft() {
 
 export function hasDraft() {
   const draft = loadDraft();
-  return draft.text.trim().length > 0 || draft.audio !== null || Boolean(draft.photo);
+  return draft.text.trim().length > 0 || draft.audio !== null || Boolean(draft.photo) || Boolean(draft.attachment) || Boolean(draft.remindAt);
 }

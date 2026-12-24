@@ -1,0 +1,57 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Ember",
+  "version": "1.0.2",
+  "identifier": "com.miguelyango.ember",
+  "build": {
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "bun run dev",
+    "frontendDist": "../desktop-shell"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Ember",
+        "url": "https://desktop.ember.miguelyango.com",
+        "width": 1280,
+        "height": 820,
+        "minWidth": 900,
+        "minHeight": 640,
+        "center": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "capabilities": ["desktop-updater"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "createUpdaterArtifacts": true,
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZEMzQwMDQ1OEI4RkVBRTEKUldUaDZvK0xSUUEwL2RwTGcwYm1hUWJPd3BpaDE0WEo5VkFJVE01bVkyNUNpOGhSVlJwUUdQVjYK",
+      "endpoints": [
+        "https://github.com/migzy-coder/ember-connect/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

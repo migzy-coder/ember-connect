@@ -72,6 +72,7 @@ export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
             {note.status !== "active" && <span className="capitalize">· {note.status}</span>}
             {note.audioDataUrl && <span>· Voice</span>}
             {note.photoDataUrl && <span>· Photo</span>}
+            {note.attachment && <span>· File</span>}
           </p>
           {note.reminder && <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><Bell className="size-3" /><span className="min-w-0 truncate">{new Date(note.reminder.at).toLocaleDateString()} · {note.reminder.device}</span></p>}
           <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">{(note.targetDeviceIds ?? ['phone']).includes('phone') && <Smartphone className="size-3" />}{note.targetDeviceIds?.some(id => id !== 'phone') && <Laptop className="size-3" />}</div>

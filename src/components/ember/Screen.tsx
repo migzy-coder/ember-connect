@@ -1,18 +1,15 @@
 import { Link, useLocation, useRouter } from "@tanstack/react-router";
 import { ChevronLeft } from "lucide-react";
-import { animate, motion, useMotionValue, useReducedMotion, useScroll, useTransform, type MotionStyle } from "motion/react";
+import { animate, motion, useMotionValue, useScroll, useTransform, type MotionStyle } from "motion/react";
 import { useRef, type ReactNode } from "react";
 import { spring } from "@/lib/motion";
 import { haptic } from "@/lib/platform";
-import { useNavigationDirection } from "./NavigationMotion";
 import { cn } from "@/lib/utils";
 
 /** Phone-width page. `tabs` leaves room for the floating tab bar. */
 export function Screen({ children, className, tabs = false, style }: { children: ReactNode; className?: string; tabs?: boolean; style?: MotionStyle }) {
   const router = useRouter();
   const { pathname } = useLocation();
-  const direction = useNavigationDirection();
-  const reduced = useReducedMotion();
   const x = useMotionValue(0);
   const gesture = useRef<{ startX: number; startY: number; active: boolean } | null>(null);
   const canBack = !tabs && pathname !== "/" && pathname !== "/voice";
@@ -43,7 +40,7 @@ export function Screen({ children, className, tabs = false, style }: { children:
       onPointerCancel={() => { gesture.current = null; void animate(x, 0, spring.snappy); }}
     >
       <motion.main
-        initial={{ opacity: 0, x: reduced || tabs ? 0 : direction * 32 }}
+        initial={{ opacity: 0, x: 0 }}
         animate={{ opacity: 1, x: 0 }}
         transition={spring.gentle}
         style={style ?? {}}

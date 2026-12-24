@@ -1,80 +1,61 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowUpRight, Bell, ChevronRight, Mic, PenLine } from "lucide-react";
+import { Bell, ChevronRight, Plus } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { InstallPrompt } from "@/components/ember/InstallPrompt";
 import { Logo } from "@/components/ember/Logo";
 import { AppMenu } from "@/components/ember/Menu";
 import { NoteRow } from "@/components/ember/NoteRow";
 import { LargeTitle, Screen } from "@/components/ember/Screen";
 import { pageHead } from "@/components/ember/meta";
-import { hasDraft } from "@/lib/draft";
 import { listItem } from "@/lib/motion";
 import { useNotes } from "@/lib/notes-store";
+import { requestNotificationPermission } from "@/lib/reminder-runtime";
+import { useLocale } from "@/lib/locale";
 
 export const Route = createFileRoute("/home")({
-  head: () => pageHead("Your workspace", "A quiet place for your ideas, recent captures and reminders."),
+  head: () => pageHead("Your reminders", "A simple place to keep the things you want to remember."),
   component: Home,
 });
 
 function Home() {
+  const { locale } = useLocale();
+  const fr = locale === "fr";
   const notes = useNotes();
-  const [draft, setDraft] = useState(false);
-  const [greeting, setGreeting] = useState("Welcome back");
-  const [date, setDate] = useState("");
-  useEffect(() => {
-    setDraft(hasDraft());
-    const now = new Date();
-    const hour = now.getHours();
-    setGreeting(hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening");
-    setDate(now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }));
-  }, []);
-  const recent = notes.filter((n) => n.status !== "archived").slice(0, 3);
-  const reminders = notes.filter((n) => n.reminder && n.status !== "completed" && n.status !== "archived").sort((a, b) => (a.reminder?.at ?? "").localeCompare(b.reminder?.at ?? "")).slice(0, 2);
-  const active = notes.filter((n) => n.status === "active" || n.status === "pending").length;
+  const [notificationStatus, setNotificationStatus] = useState<NotificationPermission | "unsupported">("default");
+  useEffect(() => setNotificationStatus(typeof Notification === "undefined" ? "unsupported" : Notification.permission), []);
+  const upcoming = notes
+    .filter((note) => note.reminder && note.status !== "completed" && note.status !== "archived")
+    .sort((a, b) => (a.reminder?.at ?? "").localeCompare(b.reminder?.at ?? ""))[0];
+  const recent = notes.filter((note) => note.status !== "archived").slice(0, 3);
+
   return (
     <Screen tabs>
       <header className="mt-2 flex items-center justify-between">
         <Logo size="sm" />
-        <AppMenu />
+        <div className="flex items-center gap-2"><Link to="/auth" className="rounded-lg border border-border px-3 py-2 text-xs font-medium">{fr ? 'Connecter mes appareils' : 'Connect devices'}</Link><AppMenu /></div>
       </header>
-      <LargeTitle title={`${greeting}.`} subtitle={date || "Your personal workspace"} />
-      <p className="text-sm text-muted-foreground">A little space for what’s on your mind.</p>
-      <section className="mt-7 border-l-2 border-sage pl-4">
-        <p className="flex items-center gap-2 text-xs font-medium uppercase text-sage">Welcome back <ArrowUpRight className="size-3.5" /></p>
-        <Link to={draft ? "/capture" : "/notes"} search={draft ? {} : { status: "active" }} className="mt-1 flex items-center justify-between gap-3 py-1 active:opacity-60">
-          <div className="min-w-0">
-            <h2 className="text-lg font-medium">{draft ? "Your thought is still here" : "Pick up where you left off"}</h2>
-            <p className="mt-0.5 text-sm text-muted-foreground">{draft ? "Continue your unsaved draft" : `${active} thoughts waiting to become something.`}</p>
-          </div>
+      <LargeTitle title={fr ? "Gardez-le en tête." : "Keep it in mind."} subtitle={fr ? "Un espace simple pour vos rappels." : "A simple place for your reminders."} />
+      <InstallPrompt />
+      <Link to="/capture" className="mt-2 flex min-h-14 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-4 font-semibold text-primary-foreground active:scale-[0.98]">
+        <Plus className="size-5" /> {fr ? "Noter une pensée" : "Make a catch"}
+      </Link>
+      {notificationStatus !== "granted" && notificationStatus !== "unsupported" && <button onClick={() => { void requestNotificationPermission().then(setNotificationStatus).catch(() => setNotificationStatus("denied")); }} disabled={notificationStatus === "denied"} className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 text-sm text-muted-foreground disabled:opacity-70">
+        <Bell className="size-4" />{notificationStatus === "denied" ? (fr ? 'Autorisez les notifications dans les réglages' : 'Allow notifications in device settings') : (fr ? 'Activer les alertes de rappel' : 'Turn on reminder alerts')}
+      </button>}
+      {upcoming && <section className="mt-7">
+        <h2 className="mb-2 text-sm font-medium text-muted-foreground">{fr ? 'À venir' : 'Coming up'}</h2>
+        <Link to="/notes/$id" params={{ id: upcoming.id }} className="flex items-center gap-3 rounded-xl bg-card p-4 active:scale-[0.99]">
+          <Bell className="size-5 shrink-0 text-sage" />
+          <span className="min-w-0 flex-1"><span className="block truncate font-medium">{upcoming.title}</span><span className="mt-1 block text-xs text-muted-foreground">{upcoming.reminder && new Date(upcoming.reminder.at).toLocaleString()}</span></span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
         </Link>
-      </section>
-      <div className="mt-6 grid grid-cols-2 gap-3">
-        <Link to="/capture" className="flex items-center justify-center gap-2 rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground active:scale-[0.98]">
-          <PenLine className="size-4" /> Write a thought
-        </Link>
-        <Link to="/voice" className="flex items-center justify-center gap-2 rounded-xl bg-secondary py-3 text-sm font-medium active:scale-[0.98]">
-          <Mic className="size-4" /> Record voice
-        </Link>
-      </div>
-      <section className="mt-8">
-        <div className="mb-1 flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Recent captures</h2>
-          <Link to="/notes" className="flex items-center gap-0.5 py-2 text-xs text-muted-foreground">See all <ChevronRight className="size-3.5" /></Link>
-        </div>
-        <div className="space-y-3">
-          <AnimatePresence initial={false}>{recent.map((note, i) => <motion.div layout key={note.id} {...listItem(i)} exit={{ opacity: 0, height: 0 }}><NoteRow note={note} /></motion.div>)}</AnimatePresence>
-          {!recent.length && <p className="py-6 text-sm text-muted-foreground">Your next idea starts here.</p>}
-        </div>
-      </section>
-      {reminders.length > 0 && <section className="mt-7">
-        <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold"><Bell className="size-4 text-sage" /> Reminders</h2>
-        {reminders.map((n) => <Link key={n.id} to="/notes/$id" params={{ id: n.id }} className="flex items-center gap-3 border-t border-border py-3">
-          <span className="h-8 w-0.5 rounded-full bg-other" />
-          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{n.title}</span><span className="block text-xs text-muted-foreground">{n.reminder && new Date(n.reminder.at).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · {n.reminder?.device}</span></span>
-          <ChevronRight className="size-4 text-muted-foreground" />
-        </Link>)}
       </section>}
+      {recent.length > 0 && <section className="mt-8">
+        <div className="mb-2 flex items-center justify-between"><h2 className="text-lg font-semibold">{fr ? 'Récent' : 'Recent'}</h2><Link to="/notes" className="flex min-h-11 items-center gap-1 text-sm text-muted-foreground">{fr ? 'Toutes les pensées' : 'All catches'} <ChevronRight className="size-4" /></Link></div>
+        <div className="space-y-2"><AnimatePresence initial={false}>{recent.map((note, index) => <motion.div layout key={note.id} {...listItem(index)} exit={{ opacity: 0, height: 0 }}><NoteRow note={note} /></motion.div>)}</AnimatePresence></div>
+      </section>}
+      {!recent.length && <p className="mt-8 text-center text-sm text-muted-foreground">{fr ? 'Vos pensées apparaîtront ici.' : 'Your catches will appear here.'}</p>}
     </Screen>
   );
 }

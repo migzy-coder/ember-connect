@@ -1,8 +1,13 @@
 import { useSyncExternalStore } from "react";
 import { localStorageAdapter } from "./platform/storage";
+import { syncQueue } from "./sync-queue";
 
 export type NoteType = "idea" | "bug" | "other";
 export type NoteStatus = "active" | "completed" | "archived" | "pending";
+export type ReminderRecurrence = { frequency: "daily" | "weekly" | "monthly"; interval: number };
+export type ReminderLocation = { latitude: number; longitude: number; radiusMeters: number; label: string; trigger: "arrive" | "leave" };
+export type ReminderPriority = "low" | "normal" | "high";
+export interface NoteFileAttachment { name: string; type: string; size: number; dataUrl: string; }
 
 export interface Note {
   id: string;
@@ -11,10 +16,18 @@ export interface Note {
   type: NoteType;
   status: NoteStatus;
   createdAt: string;
-  reminder?: { at: string; device: string; deviceId?: string };
+  updatedAt?: string;
+  reminder?: { at: string; device: string; deviceId?: string; recurrence?: ReminderRecurrence; location?: ReminderLocation };
+  priority?: ReminderPriority;
+  tags?: string[];
+  snoozeCount?: number;
+  completedAt?: string;
+  completionNote?: string;
+  completionPhotoDataUrl?: string;
   targetDeviceIds?: string[];
   photoDataUrl?: string;
   audioDataUrl?: string;
+  attachment?: NoteFileAttachment;
 }
 
 export type NewNote = Omit<Note, "id" | "createdAt" | "status"> & { status?: NoteStatus };
@@ -26,68 +39,120 @@ export interface NotesService {
   create(input: NewNote): Note;
   update(id: string, patch: Partial<Omit<Note, "id">>): void;
   clearReminder(id: string): void;
+  snooze(id: string, minutes?: number): void;
+  complete(id: string, details?: { completionNote?: string; completionPhotoDataUrl?: string }): Note | undefined;
   remove(id: string): void;
   subscribe(cb: () => void): () => void;
 }
 
-const KEY = "ember.notes.v1";
-const day = 86_400_000;
-const at = (offsetDays: number, h: number, m: number) => {
-  const d = new Date(Date.UTC(2026, 11, 4, h, m) - offsetDays * day);
-  return d.toISOString();
-};
-
-export const SEED_NOTES: Note[] = [
-  { id: "n1", type: "idea", status: "completed", title: "Improve the onboarding experience", body: "Make the sign-up process simpler so new users can start capturing notes faster.", createdAt: at(0, 10, 30) },
-  { id: "n2", type: "idea", status: "active", title: "Add dark mode", body: "Explore a dark theme option to make the app more comfortable to use at night.", createdAt: at(1, 16, 20) },
-  { id: "n3", type: "idea", status: "pending", title: "Explore a voice capture feature", body: "Allow users to record thoughts instead of typing them manually.", createdAt: at(5, 15, 10) },
-  { id: "n4", type: "idea", status: "active", title: "Redesign the user registration process", body: "I think the registration process has too many steps. I want to explore a simpler approach where users can create an account quickly without having to fill in unnecessary information. Maybe we can introduce a short welcome walkthrough after registration.", createdAt: at(5, 15, 10) },
-  { id: "n5", type: "bug", status: "pending", title: "Fix login authentication error", body: "Users sometimes get an error when trying to log in with their existing accounts.", createdAt: at(0, 4, 30), reminder: { at: at(0, 21, 0), device: "PC" } },
-  { id: "n6", type: "bug", status: "active", title: "Check microphone permission handling", body: "Voice recording does not always start correctly when microphone permission has not been granted. The app should explain why microphone access is needed and provide a clear way for users to enable it.", createdAt: at(1, 16, 20) },
-  { id: "n7", type: "bug", status: "active", title: "Fix incorrect category assignment", body: "Some notes about possible new features are automatically being categorized as bugs. Review the classification process and consider whether the AI needs more context before assigning a category.", createdAt: at(4, 13, 40) },
-  { id: "n8", type: "other", status: "archived", title: "Compare different database solutions", body: "Look at a few options for storing and syncing notes across devices.", createdAt: at(0, 10, 30) },
-];
-
 let cache: Note[] | null = null;
 const listeners = new Set<() => void>();
+let accountScope = "guest";
+
+function storageKey() { return `ember.notes.v2.${accountScope}`; }
+
+/** Keep each signed-in account's local reminders separate on a shared device. */
+export function setNotesAccountScope(userId: string | null) {
+  const next = userId ? `user.${userId}` : "guest";
+  if (next === accountScope) return;
+  accountScope = next;
+  cache = null;
+  listeners.forEach((listener) => listener());
+}
+
+/** Merge notes downloaded for the active signed-in account without re-queuing them. */
+export function mergeSyncedNotes(remote: Note[], deletedIds: string[] = []) {
+  const current = load();
+  const byId = new Map(current.map((note) => [note.id, note]));
+  for (const id of deletedIds) byId.delete(id);
+  for (const note of remote) {
+    const local = byId.get(note.id);
+    const remoteTime = Date.parse(note.updatedAt ?? note.createdAt);
+    const localTime = local ? Date.parse(local.updatedAt ?? local.createdAt) : 0;
+    if (!local || remoteTime >= localTime) byId.set(note.id, note);
+  }
+  save([...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+}
 
 function load(): Note[] {
   if (cache) return cache;
-  const raw = localStorageAdapter.get(KEY);
+  const raw = localStorageAdapter.get(storageKey());
   if (raw) {
     try {
       cache = JSON.parse(raw) as Note[];
       return cache;
     } catch {
-      /* fall through to seed */
+      /* Invalid local data starts a clean workspace. */
     }
   }
-  cache = SEED_NOTES;
+  cache = [];
   return cache;
 }
 
 function save(next: Note[]) {
-  localStorageAdapter.set(KEY, JSON.stringify(next));
+  localStorageAdapter.set(storageKey(), JSON.stringify(next));
   cache = next;
   listeners.forEach((l) => l());
+}
+
+function queueUpsert(note: Note) { try { syncQueue.enqueueUpsert(note); } catch { /* Local saving remains available when the outbox is full. */ } }
+function nextRecurringAt(note: Note): string | null {
+  const reminder = note.reminder;
+  if (!reminder?.recurrence) return null;
+  const next = new Date(reminder.at);
+  const interval = Math.max(1, reminder.recurrence.interval || 1);
+  if (reminder.recurrence.frequency === "daily") next.setDate(next.getDate() + interval);
+  else if (reminder.recurrence.frequency === "weekly") next.setDate(next.getDate() + interval * 7);
+  else next.setMonth(next.getMonth() + interval);
+  return next.toISOString();
+}
+
+function create(input: NewNote): Note {
+  const now = new Date().toISOString();
+  const note: Note = {
+    ...input,
+    status: input.status ?? "active",
+    priority: input.priority ?? "normal",
+    snoozeCount: input.snoozeCount ?? 0,
+    id: `n_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
+    createdAt: now,
+    updatedAt: now,
+  };
+  save([note, ...load()]);
+  queueUpsert(note);
+  return note;
+}
+
+function update(id: string, patch: Partial<Omit<Note, "id">>) {
+  const current = load().find((note) => note.id === id);
+  if (!current) return;
+  const changed = { ...current, ...patch, updatedAt: new Date().toISOString() };
+  save(load().map((note) => note.id === id ? changed : note));
+  queueUpsert(changed);
 }
 
 export const localNotesService: NotesService = {
   list: () => load(),
   get: (id) => load().find((n) => n.id === id),
-  create: (input) => {
-    const note: Note = {
-      ...input,
-      status: input.status ?? "active",
-      id: `n_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`,
-      createdAt: new Date().toISOString(),
-    };
-    save([note, ...load()]);
-    return note;
+  create,
+  update,
+  clearReminder: (id) => { const note = load().find((n) => n.id === id); if (!note) return; const { reminder, ...rest } = note; void reminder; save(load().map((item) => item.id === id ? rest : item)); queueUpsert(rest); },
+  snooze: (id, minutes = 10) => { const note = load().find((n) => n.id === id); if (!note?.reminder) return; const at = Date.now() + Math.max(1, minutes) * 60_000; update(id, { reminder: { ...note.reminder, at: new Date(at).toISOString() }, snoozeCount: (note.snoozeCount ?? 0) + 1 }); },
+  complete: (id, details = {}) => {
+    const note = load().find((item) => item.id === id);
+    if (!note) return;
+    const completed = { ...note, ...details, status: "completed" as const, completedAt: new Date().toISOString() };
+    save(load().map((item) => item.id === id ? completed : item));
+    queueUpsert(completed);
+    const nextAt = nextRecurringAt(note);
+    if (nextAt && note.reminder) {
+      const { completedAt: _completedAt, completionNote: _completionNote, completionPhotoDataUrl: _completionPhoto, ...reusable } = note;
+      const next = create({ ...reusable, status: "active", reminder: { ...note.reminder, at: nextAt }, snoozeCount: 0 });
+      return next;
+    }
+    return completed;
   },
-  update: (id, patch) => save(load().map((n) => (n.id === id ? { ...n, ...patch } : n))),
-  clearReminder: (id) => save(load().map(n => { if (n.id !== id) return n; const { reminder, ...rest } = n; void reminder; return rest; })),
-  remove: (id) => save(load().filter((n) => n.id !== id)),
+  remove: (id) => { save(load().filter((n) => n.id !== id)); try { syncQueue.enqueueDelete(id); } catch { /* Preserve local removal when offline storage is full. */ } },
   subscribe: (cb) => {
     listeners.add(cb);
     return () => listeners.delete(cb);
@@ -97,7 +162,7 @@ export const localNotesService: NotesService = {
 export const notesService: NotesService = localNotesService;
 
 export function useNotes(): Note[] {
-  return useSyncExternalStore(notesService.subscribe, notesService.list, () => SEED_NOTES);
+  return useSyncExternalStore(notesService.subscribe, notesService.list, () => []);
 }
 
 /** Simple keyword guess until the AI service is connected. */
@@ -111,7 +176,10 @@ export function guessType(text: string): NoteType {
 export function formatWhen(iso: string, now = new Date()): string {
   const d = new Date(iso);
   const time = d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-  const diff = Math.floor((now.setHours(0, 0, 0, 0) - new Date(iso).setHours(0, 0, 0, 0)) / day);
+  const millisecondsPerDay = 24 * 60 * 60 * 1000;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const reminderDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diff = Math.round((today - reminderDay) / millisecondsPerDay);
   if (diff <= 0) return `Today · ${time}`;
   if (diff === 1) return `Yesterday · ${time}`;
   return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${time}`;

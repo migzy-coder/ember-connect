@@ -15,10 +15,18 @@ dist-ssr
 .tanstack/**
 .nitro
 *.local
+.env
+.env.*
+!.env.example
 
 # Wrangler / Cloudflare
 .wrangler/
+.cloudflare/
 .dev.vars
+.cache/
+src-tauri/keys/ember-updater.key
+src-tauri/keys/ember-updater.key.pub
+src-tauri/target/
 
 # Editor directories and files
 .vscode/*

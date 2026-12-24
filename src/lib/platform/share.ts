@@ -15,7 +15,7 @@ export async function downloadRecap(stats: ReturnType<typeof yearStats>) {
   c.font = '42px system-ui'; c.fillText('thoughts worth keeping', 90, 600);
   c.font = '38px system-ui';
   [`${stats.ideas} ideas caught`, `${stats.bugs} bugs captured`, `${stats.completed} catches completed`, `${stats.photos} photo catches`].forEach((line, i) => c.fillText(line, 90, 760 + i * 90));
-  c.font = '28px system-ui'; c.fillText('ember-note-bridge.lovable.app', 90, 1250);
+  c.font = '28px system-ui'; c.fillText('ember.miguelyango.com', 90, 1250);
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png')); if (!blob) throw new Error('Download failed.');
   const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `ember-${stats.year}-recap.png`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop-updater",
+  "description": "Allow only Ember's hosted site to access native update, notification, and relaunch commands.",
+  "windows": ["main"],
+  "remote": {
+    "urls": ["https://desktop.ember.miguelyango.com"]
+  },
+  "permissions": ["core:default", "notification:default", "updater:default", "process:allow-restart"]
+}

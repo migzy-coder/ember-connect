@@ -10,29 +10,23 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as CaptureRouteImport } from './routes/capture'
 import { Route as CategoriesRouteImport } from './routes/categories'
-import { Route as ConnectRouteImport } from './routes/connect'
 import { Route as CreditsRouteImport } from './routes/credits'
+import { Route as DownloadRouteImport } from './routes/download'
 import { Route as HomeRouteImport } from './routes/home'
 import { Route as PlansRouteImport } from './routes/plans'
 import { Route as ProfileRouteImport } from './routes/profile'
-import { Route as ReferralsRouteImport } from './routes/referrals'
 import { Route as VoiceRouteImport } from './routes/voice'
 import { Route as WrappedRouteImport } from './routes/wrapped'
+import { Route as LegalPageRouteImport } from './routes/legal.$page'
 import { Route as NotesIndexRouteImport } from './routes/notes.index'
 import { Route as NotesIdRouteImport } from './routes/notes.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AdminRoute = AdminRouteImport.update({
-  id: '/admin',
-  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -50,14 +44,14 @@ const CategoriesRoute = CategoriesRouteImport.update({
   path: '/categories',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ConnectRoute = ConnectRouteImport.update({
-  id: '/connect',
-  path: '/connect',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const CreditsRoute = CreditsRouteImport.update({
   id: '/credits',
   path: '/credits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DownloadRoute = DownloadRouteImport.update({
+  id: '/download',
+  path: '/download',
   getParentRoute: () => rootRouteImport,
 } as any)
 const HomeRoute = HomeRouteImport.update({
@@ -75,11 +69,6 @@ const ProfileRoute = ProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ReferralsRoute = ReferralsRouteImport.update({
-  id: '/referrals',
-  path: '/referrals',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const VoiceRoute = VoiceRouteImport.update({
   id: '/voice',
   path: '/voice',
@@ -88,6 +77,11 @@ const VoiceRoute = VoiceRouteImport.update({
 const WrappedRoute = WrappedRouteImport.update({
   id: '/wrapped',
   path: '/wrapped',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalPageRoute = LegalPageRouteImport.update({
+  id: '/legal/$page',
+  path: '/legal/$page',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NotesIndexRoute = NotesIndexRouteImport.update({
@@ -103,53 +97,50 @@ const NotesIdRoute = NotesIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/capture': typeof CaptureRoute
   '/categories': typeof CategoriesRoute
-  '/connect': typeof ConnectRoute
   '/credits': typeof CreditsRoute
+  '/download': typeof DownloadRoute
   '/home': typeof HomeRoute
   '/plans': typeof PlansRoute
   '/profile': typeof ProfileRoute
-  '/referrals': typeof ReferralsRoute
   '/voice': typeof VoiceRoute
   '/wrapped': typeof WrappedRoute
+  '/legal/$page': typeof LegalPageRoute
   '/notes/$id': typeof NotesIdRoute
   '/notes/': typeof NotesIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/capture': typeof CaptureRoute
   '/categories': typeof CategoriesRoute
-  '/connect': typeof ConnectRoute
   '/credits': typeof CreditsRoute
+  '/download': typeof DownloadRoute
   '/home': typeof HomeRoute
   '/plans': typeof PlansRoute
   '/profile': typeof ProfileRoute
-  '/referrals': typeof ReferralsRoute
   '/voice': typeof VoiceRoute
   '/wrapped': typeof WrappedRoute
+  '/legal/$page': typeof LegalPageRoute
   '/notes/$id': typeof NotesIdRoute
   '/notes': typeof NotesIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
   '/auth': typeof AuthRoute
   '/capture': typeof CaptureRoute
   '/categories': typeof CategoriesRoute
-  '/connect': typeof ConnectRoute
   '/credits': typeof CreditsRoute
+  '/download': typeof DownloadRoute
   '/home': typeof HomeRoute
   '/plans': typeof PlansRoute
   '/profile': typeof ProfileRoute
-  '/referrals': typeof ReferralsRoute
   '/voice': typeof VoiceRoute
   '/wrapped': typeof WrappedRoute
+  '/legal/$page': typeof LegalPageRoute
   '/notes/$id': typeof NotesIdRoute
   '/notes/': typeof NotesIndexRoute
 }
@@ -157,70 +148,66 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
-    | '/admin'
     | '/auth'
     | '/capture'
     | '/categories'
-    | '/connect'
     | '/credits'
+    | '/download'
     | '/home'
     | '/plans'
     | '/profile'
-    | '/referrals'
     | '/voice'
     | '/wrapped'
+    | '/legal/$page'
     | '/notes/$id'
     | '/notes/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
-    | '/admin'
     | '/auth'
     | '/capture'
     | '/categories'
-    | '/connect'
     | '/credits'
+    | '/download'
     | '/home'
     | '/plans'
     | '/profile'
-    | '/referrals'
     | '/voice'
     | '/wrapped'
+    | '/legal/$page'
     | '/notes/$id'
     | '/notes'
   id:
     | '__root__'
     | '/'
-    | '/admin'
     | '/auth'
     | '/capture'
     | '/categories'
-    | '/connect'
     | '/credits'
+    | '/download'
     | '/home'
     | '/plans'
     | '/profile'
-    | '/referrals'
     | '/voice'
     | '/wrapped'
+    | '/legal/$page'
     | '/notes/$id'
     | '/notes/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AdminRoute: typeof AdminRoute
   AuthRoute: typeof AuthRoute
   CaptureRoute: typeof CaptureRoute
   CategoriesRoute: typeof CategoriesRoute
-  ConnectRoute: typeof ConnectRoute
   CreditsRoute: typeof CreditsRoute
+  DownloadRoute: typeof DownloadRoute
   HomeRoute: typeof HomeRoute
   PlansRoute: typeof PlansRoute
   ProfileRoute: typeof ProfileRoute
-  ReferralsRoute: typeof ReferralsRoute
   VoiceRoute: typeof VoiceRoute
   WrappedRoute: typeof WrappedRoute
+  LegalPageRoute: typeof LegalPageRoute
   NotesIdRoute: typeof NotesIdRoute
   NotesIndexRoute: typeof NotesIndexRoute
 }
@@ -232,13 +219,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/admin': {
-      id: '/admin'
-      path: '/admin'
-      fullPath: '/admin'
-      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -262,18 +242,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CategoriesRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/connect': {
-      id: '/connect'
-      path: '/connect'
-      fullPath: '/connect'
-      preLoaderRoute: typeof ConnectRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/credits': {
       id: '/credits'
       path: '/credits'
       fullPath: '/credits'
       preLoaderRoute: typeof CreditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/download': {
+      id: '/download'
+      path: '/download'
+      fullPath: '/download'
+      preLoaderRoute: typeof DownloadRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/home': {
@@ -297,13 +277,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/referrals': {
-      id: '/referrals'
-      path: '/referrals'
-      fullPath: '/referrals'
-      preLoaderRoute: typeof ReferralsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/voice': {
       id: '/voice'
       path: '/voice'
@@ -316,6 +289,13 @@ declare module '@tanstack/react-router' {
       path: '/wrapped'
       fullPath: '/wrapped'
       preLoaderRoute: typeof WrappedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/$page': {
+      id: '/legal/$page'
+      path: '/legal/$page'
+      fullPath: '/legal/$page'
+      preLoaderRoute: typeof LegalPageRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/notes/': {
@@ -337,18 +317,17 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AdminRoute: AdminRoute,
   AuthRoute: AuthRoute,
   CaptureRoute: CaptureRoute,
   CategoriesRoute: CategoriesRoute,
-  ConnectRoute: ConnectRoute,
   CreditsRoute: CreditsRoute,
+  DownloadRoute: DownloadRoute,
   HomeRoute: HomeRoute,
   PlansRoute: PlansRoute,
   ProfileRoute: ProfileRoute,
-  ReferralsRoute: ReferralsRoute,
   VoiceRoute: VoiceRoute,
   WrappedRoute: WrappedRoute,
+  LegalPageRoute: LegalPageRoute,
   NotesIdRoute: NotesIdRoute,
   NotesIndexRoute: NotesIndexRoute,
 }

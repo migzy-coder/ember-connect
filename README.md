@@ -2,23 +2,34 @@
 
 go on build ember for the logo for the moment go with the design we will do the desktop part after , just do the frontend , i will connect my app to the pc app , my pc app  will be surely in .exe and my mobile surely apk, but i want it to be in a way i can give iphone users to use and they can connect with thier pc
 
-This project was built with [Lovable](https://lovable.dev).
+# Ember
 
-## Build with Lovable
-
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/23846d1d-3c76-48c7-9820-337858478a25).
-
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+Ember is an installable web app for capturing ideas and bugs on the go. The same frontend is structured for web/PWA, desktop, and mobile packaging.
 
 ## Development
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+This project uses Bun.
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+bun install
+bun run dev
 ```
+
+## Cloudflare Workers
+
+Build and deploy the TanStack Start app to Cloudflare Workers:
+
+```sh
+bun run build
+cf deploy
+```
+
+Production: [ember.miguelyango.com](https://ember.miguelyango.com).
+
+## PWA
+
+The root route includes the web app manifest, install metadata, and Apple touch icon for Safari's Add to Home Screen flow. Notes currently stay on the device; cloud sync is not configured.
+
+## Windows desktop app
+
+The Tauri desktop wrapper opens the hosted Ember app and checks for signed desktop updates on launch. See [the Windows desktop release guide](docs/desktop-app.md) for local build and GitHub Release setup.

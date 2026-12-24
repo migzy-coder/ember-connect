@@ -11,6 +11,9 @@ import { loadDraft, saveDraft } from "@/lib/draft";
 import { spring } from "@/lib/motion";
 import { notesService } from "@/lib/notes-store";
 import { createWebRecorder, haptic, type AudioRecorder } from "@/lib/platform";
+import { transcribeVoice } from "@/lib/speech";
+import { useFeature } from "@/lib/entitlements";
+import { UpgradePrompt } from "@/components/ember/UpgradePrompt";
 
 export const Route = createFileRoute("/voice")({
   head: () => pageHead("Voice capture", "Keep your spoken thoughts with a live waveform and focused recording controls."),
@@ -23,6 +26,7 @@ function Voice() {
   const [seconds, setSeconds] = useState(0);
   const [audio, setAudio] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const canTranscribe = useFeature("voice-transcription");
   const recorder = useRef<AudioRecorder | null>(null);
   const read = useCallback((bands: number) => recorder.current?.levels(bands) ?? [], []);
   useEffect(() => () => recorder.current?.cancel(), []);
@@ -62,6 +66,12 @@ function Voice() {
       void navigate({ to: "/capture" });
     } catch { setError("Your recording couldn’t be saved. Please try again."); }
   };
+  const transcribe = () => {
+    if (!canTranscribe) return;
+    setError("Listening for a new spoken reminder…");
+    const stop = transcribeVoice((text) => { const draft = loadDraft(); saveDraft({ ...draft, text: [draft.text, text].filter(Boolean).join("\n") }); }, () => setError("Transcript added to your reminder draft."), setError);
+    window.setTimeout(stop, 30_000);
+  };
   const label: Record<State, string> = { idle: "A thought, out loud.", starting: "Opening microphone…", recording: "Listening", paused: "Take your time", processing: "Keeping your recording…", ready: "Ready to keep", saved: "Voice kept.", error: "Let’s try again" };
   const recording = state === "recording" || state === "paused";
   const busy = state === "starting" || state === "processing" || state === "saved";
@@ -79,10 +89,10 @@ function Voice() {
             <Pressable aria-label="Stop recording" onClick={() => void stop()} className="grid size-20 place-items-center rounded-full bg-primary text-primary-foreground"><Square className="size-6" fill="currentColor" /></Pressable>
           </> : <motion.div layout transition={spring.gentle}><Pressable aria-label={state === "ready" ? "Save recording" : "Start recording"} disabled={busy} onClick={state === "ready" ? save : () => void start()} className="grid size-22 place-items-center rounded-full bg-primary text-primary-foreground shadow-float">{state === "ready" || state === "saved" ? <Check className="size-8" /> : <Mic className="size-8" strokeWidth={1.7} />}</Pressable></motion.div>}
         </div>
-        {state === "ready" && <div className="voice-playback mt-7 w-full"><audio aria-label="Listen to recording" controls src={audio ?? ""} className="w-full" /><Pressable onClick={() => void navigate({ to: "/capture" })} className="mt-4 w-full py-2 text-sm text-muted-foreground">Add a written thought</Pressable></div>}
+        {state === "ready" && <div className="voice-playback mt-7 w-full"><audio aria-label="Listen to recording" controls src={audio ?? ""} className="w-full" />{canTranscribe ? <Pressable onClick={transcribe} className="mt-3 w-full rounded-lg bg-secondary py-3 text-sm">Dictate reminder text</Pressable> : <div className="mt-3"><UpgradePrompt feature="voice-transcription" compact /></div>}<Pressable onClick={() => void navigate({ to: "/capture" })} className="mt-4 w-full py-2 text-sm text-muted-foreground">Add a written thought</Pressable></div>}
         {error && <p role="alert" className="mt-6 text-center text-sm text-bug">{error}</p>}
       </div>
-      <p className="mx-auto mb-5 max-w-xs text-center text-xs leading-relaxed text-muted-foreground">{state === "ready" ? "Audio stays on this device. Transcription is not connected yet." : "Your words have a place here."}</p>
+      <p className="mx-auto mb-5 max-w-xs text-center text-xs leading-relaxed text-muted-foreground">{state === "ready" ? "Audio stays on this device. Transcription uses your browser’s speech recognition." : "Your words have a place here."}</p>
     </Screen>
   );
 }

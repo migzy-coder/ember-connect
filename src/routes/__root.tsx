@@ -9,26 +9,34 @@ import {
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { MotionConfig } from "motion/react";
+import { ClerkProvider, useAuth } from "@clerk/tanstack-react-start";
 import { TabBar, TAB_PATHS } from "@/components/ember/TabBar";
 import { WelcomeIntro } from "@/components/ember/WelcomeIntro";
 import { NavigationMotion } from "@/components/ember/NavigationMotion";
+import { StateAnimation } from "@/components/ember/StateAnimation";
 import { applyTheme, getThemePref, themeBootScript } from "@/lib/theme";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
+import { startReminderRuntime } from "@/lib/reminder-runtime";
+import { mergeSyncedNotes, setNotesAccountScope } from "@/lib/notes-store";
+import { createHttpSyncProvider, syncQueue } from "@/lib/sync-queue";
+import { getLocalDevice, syncDevices, workspaceService } from "@/lib/platform/workspace";
+import { ensurePushSubscription, setPushContext } from "@/lib/push-client";
+import { checkForNativeDesktopUpdate } from "@/lib/app-updater";
+import { LocaleProvider } from "@/lib/locale";
+import { Bell, FileText, Folder, LayoutDashboard, Plus, Settings } from "lucide-react";
+
 
 function NotFoundComponent() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <div className="max-w-md text-center">
-        <h1 className="text-7xl font-bold text-foreground">404</h1>
-        <h2 className="mt-4 text-xl font-semibold text-foreground">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">
-          The page you're looking for doesn't exist or has been moved.
-        </p>
-        <div className="mt-6">
+    <div className="flex min-h-dvh items-center justify-center bg-background px-6">
+      <div className="max-w-sm text-center">
+        <StateAnimation kind="not-found" className="mx-auto h-52 w-full" />
+        <h1 className="mt-2 text-xl font-semibold text-foreground">We couldn’t find that page</h1>
+        <p className="mt-2 text-sm text-muted-foreground">It may have moved. Your catches are still safe.</p>
+        <div className="mt-5">
           <Link
             to="/"
             className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
@@ -44,16 +52,12 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
-  useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
-  }, [error]);
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          This page didn't load
-        </h1>
+        <StateAnimation kind="not-found" className="mx-auto mb-3 h-48 w-full max-w-sm" />
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">This page didn’t load</h1>
         <p className="mt-2 text-sm text-muted-foreground">
           Something went wrong on our end. You can try refreshing or head back home.
         </p>
@@ -99,7 +103,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:description", content: "Capture ideas and bugs on your phone, pick them up on your PC." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
@@ -137,22 +140,158 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const { pathname } = useLocation();
+  const desktopHost = typeof window !== "undefined" && window.location.hostname === "desktop.ember.miguelyango.com";
+  const isDesktop = typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || desktopHost);
+  useEffect(() => {
+    if (!desktopHost) return;
+    const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.matchMedia("(max-width: 720px)").matches;
+    if (mobile && !("__TAURI_INTERNALS__" in window)) window.location.replace(`https://ember.miguelyango.com${window.location.pathname}${window.location.search}${window.location.hash}`);
+  }, [desktopHost]);
   useEffect(() => {
     applyTheme(getThemePref());
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const change = () => applyTheme(getThemePref());
     media.addEventListener("change", change);
-    return () => media.removeEventListener("change", change);
+    const stopRuntime = startReminderRuntime();
+    let serviceWorkerInterval: number | undefined;
+    let serviceWorkerRegistration: ServiceWorkerRegistration | undefined;
+    const checkServiceWorkerUpdate = () => { if (document.visibilityState === "visible") void serviceWorkerRegistration?.update().catch((error: unknown) => console.warn("Ember service worker update check failed", error)); };
+    if ("serviceWorker" in navigator && import.meta.env.PROD) {
+      void navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then((registration) => {
+        serviceWorkerRegistration = registration;
+        return registration.update();
+      }).catch((error: unknown) => console.warn("Ember offline shell registration failed", error));
+      document.addEventListener("visibilitychange", checkServiceWorkerUpdate);
+      serviceWorkerInterval = window.setInterval(checkServiceWorkerUpdate, 30 * 60 * 1000);
+    }
+    // The same hosted PWA runs inside the Windows desktop shell. Only the Tauri
+    // build exposes this bridge; normal browser/PWA visits do not load the updater.
+    if ("__TAURI_INTERNALS__" in window) {
+      const runDesktopUpdateCheck = () => {
+        void checkForNativeDesktopUpdate(true).catch((error) => {
+          console.warn("Ember desktop update check failed", error);
+        });
+      };
+      const timer = window.setTimeout(runDesktopUpdateCheck, 2500);
+      const tauriUpdateInterval = window.setInterval(runDesktopUpdateCheck, 6 * 60 * 60 * 1000);
+      return () => {
+        window.clearTimeout(timer);
+        window.clearInterval(tauriUpdateInterval);
+        if (serviceWorkerInterval !== undefined) window.clearInterval(serviceWorkerInterval);
+        document.removeEventListener("visibilitychange", checkServiceWorkerUpdate);
+        media.removeEventListener("change", change);
+        stopRuntime();
+      };
+    }
+    return () => { if (serviceWorkerInterval !== undefined) window.clearInterval(serviceWorkerInterval); document.removeEventListener("visibilitychange", checkServiceWorkerUpdate); media.removeEventListener("change", change); stopRuntime(); };
   }, []);
 
-  return (
+  const app = (
+    <LocaleProvider>
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <MotionConfig reducedMotion="user">
         <WelcomeIntro />
-        <NavigationMotion><Outlet /></NavigationMotion>
-        {TAB_PATHS.includes(pathname) && <TabBar />}
+        {isDesktop ? <div className="desktop-workspace">
+          <aside className="desktop-sidebar">
+            <Link to="/home" className="desktop-brand">Ember</Link>
+            <p className="desktop-nav-label">WORKSPACE</p>
+            <nav aria-label="Workspace" className="desktop-nav">
+              <Link to="/home" className={pathname === "/home" ? "active" : ""}><LayoutDashboard />Dashboard</Link>
+              <Link to="/notes" className={pathname.startsWith("/notes") ? "active" : ""}><FileText />My Notes</Link>
+              <Link to="/notes" search={{ type: "idea" }}><Folder />Categories</Link>
+              <Link to="/notes" search={{ status: "active" }}><Bell />Reminders</Link>
+              <Link to="/profile" className={pathname === "/profile" ? "active" : ""}><Settings />Settings</Link>
+            </nav>
+            <div className="desktop-sidebar-bottom"><Link to="/auth" className="desktop-account-link">Sign in / Connect devices</Link><small>Use the same Ember account on your phone and PC.</small></div>
+          </aside>
+          <section className="desktop-main">
+            <header className="desktop-topbar"><span>Workspace <span aria-hidden="true">›</span> {pathname === "/home" ? "Dashboard" : pathname.includes("notes") ? "My Notes" : pathname.slice(1)}</span><Link to="/capture" className="desktop-new"><Plus />New note</Link></header>
+            <NavigationMotion><Outlet /></NavigationMotion>
+          </section>
+        </div> : <><NavigationMotion><Outlet /></NavigationMotion>{TAB_PATHS.includes(pathname) && <TabBar />}</>}
       </MotionConfig>
     </QueryClientProvider>
+    </LocaleProvider>
   );
+  const publishableKey = import.meta.env["VITE_CLERK_PUBLISHABLE_KEY"];
+  return publishableKey ? <ClerkProvider publishableKey={publishableKey}><NotesAccountScope>{app}</NotesAccountScope></ClerkProvider> : app;
+}
+
+function NotesAccountScope({ children }: { children: ReactNode }) {
+  const { isLoaded, userId, getToken } = useAuth();
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!isLoaded) return;
+    setNotesAccountScope(userId ?? null);
+    if (userId) {
+      const localDevice = getLocalDevice();
+      setPushContext(getToken, localDevice.id);
+      const provider = createHttpSyncProvider(getToken);
+      syncQueue.setTransport(provider);
+      let disposed = false;
+      let cursor: string | undefined;
+      let initialDone = false;
+
+      const synchronize = async () => {
+        if (disposed || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+        try {
+          await syncQueue.flush();
+          const result = await provider.pull(initialDone ? cursor : undefined);
+          if (disposed) return;
+          mergeSyncedNotes(result.changes, result.deletedIds ?? []);
+          if (!initialDone && !result.changes.length) {
+            for (const note of (await import("@/lib/notes-store")).notesService.list()) syncQueue.enqueueUpsert(note);
+            await syncQueue.flush();
+          }
+          if (result.cursor) cursor = result.cursor;
+          initialDone = true;
+        } catch (error) {
+          console.warn("Ember catch sync deferred", error);
+        }
+      };
+
+      void syncDevices(getToken);
+      void ensurePushSubscription(getToken, localDevice.id);
+      void synchronize();
+
+      const interval = window.setInterval(() => {
+        if (document.visibilityState === "visible") void synchronize();
+      }, 5_000);
+      const backgroundInterval = window.setInterval(() => {
+        if (document.visibilityState !== "visible") void synchronize();
+      }, 30_000);
+      const onResume = () => {
+        if (document.visibilityState === "visible") {
+          void synchronize();
+          void syncDevices(getToken);
+        }
+      };
+      const onSwMessage = (event: MessageEvent<{ type?: string }>) => {
+        if (event.data?.type === "ember:sync") void synchronize();
+      };
+      window.addEventListener("online", synchronize);
+      window.addEventListener("focus", onResume);
+      document.addEventListener("visibilitychange", onResume);
+      if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", onSwMessage);
+      setReady(true);
+      return () => {
+        disposed = true;
+        window.clearInterval(interval);
+        window.clearInterval(backgroundInterval);
+        window.removeEventListener("online", synchronize);
+        window.removeEventListener("focus", onResume);
+        document.removeEventListener("visibilitychange", onResume);
+        if ("serviceWorker" in navigator) navigator.serviceWorker.removeEventListener("message", onSwMessage);
+      };
+    } else {
+      setPushContext(null, null);
+      syncQueue.setTransport(null);
+      workspaceService.clearSyncedDevices();
+    }
+    setReady(true);
+    return undefined;
+  }, [isLoaded, userId, getToken]);
+  if (!ready) return <main role="status" className="flex min-h-dvh flex-col items-center justify-center gap-2 text-sm text-muted-foreground"><StateAnimation kind="loading" className="h-28 w-28" /><span>Opening Ember…</span></main>;
+  return children;
 }

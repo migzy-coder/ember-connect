@@ -21,8 +21,10 @@ export function Sheet({
 }) {
   const drag = useDragControls();
   const dialog = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
   useEffect(() => {
     if (!open) return;
     const previousFocus = document.activeElement;
@@ -30,7 +32,7 @@ export function Sheet({
     document.body.style.overflow = "hidden";
     const frame = requestAnimationFrame(() => dialog.current?.focus());
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") onCloseRef.current();
       if (e.key !== "Tab") return;
       const items = dialog.current?.querySelectorAll<HTMLElement>('button:not(:disabled), a[href], input, textarea, [tabindex="0"]');
       const first = items?.[0]; const last = items?.[items.length - 1];
@@ -40,7 +42,7 @@ export function Sheet({
     };
     window.addEventListener("keydown", onKey);
     return () => { cancelAnimationFrame(frame); window.removeEventListener("keydown", onKey); document.body.style.overflow = previousOverflow; if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus({ preventScroll: true }); };
-  }, [open, onClose]);
+  }, [open]);
 
   const onDragEnd = (_: unknown, info: PanInfo) => {
     if (info.offset.y > 90 || info.velocity.y > 500) onClose();
