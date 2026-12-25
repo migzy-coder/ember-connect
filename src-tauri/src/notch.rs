@@ -1,5 +1,5 @@
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{
     path::PathBuf,
     sync::{
@@ -10,16 +10,25 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    AppHandle, DragDropEvent, LogicalSize, Manager, PhysicalPosition, State, WebviewUrl,
+    AppHandle, DragDropEvent, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
 };
 
 const SMALL: (f64, f64) = (200.0, 34.0);
-const BIG: (f64, f64) = (500.0, 270.0);
+const BIG: (f64, f64) = (500.0, 290.0);
+
+#[derive(Clone, Serialize)]
+pub struct ClipEntry {
+    kind: String, // "text" | "image"
+    text: Option<String>,
+    image: Option<String>, // data:image/bmp;base64,...
+    #[serde(skip)]
+    rgba: Option<(usize, usize, Vec<u8>)>,
+}
 
 #[derive(Default, Clone, Serialize)]
 pub struct Data {
-    clips: Vec<String>,
+    clips: Vec<ClipEntry>,
     files: Vec<PathBuf>,
     watching: bool,
     catches_seq: u64,
@@ -33,6 +42,8 @@ pub struct Data {
     media: Media,
     #[serde(skip)]
     last_seen: String,
+    #[serde(skip)]
+    last_img_sig: (usize, usize, usize),
 }
 
 #[derive(Default, Clone, Serialize)]
@@ -49,6 +60,48 @@ impl Default for Notch {
     }
 }
 
+fn encode_bmp_data_url(width: usize, height: usize, rgba: &[u8]) -> Option<String> {
+    if width == 0 || height == 0 || rgba.len() < width * height * 4 {
+        return None;
+    }
+    let row_bytes = width * 4;
+    let pixel_size = (row_bytes * height) as u32;
+    let file_size = 54u32 + pixel_size;
+    let mut bmp = Vec::with_capacity(file_size as usize);
+    bmp.extend_from_slice(b"BM");
+    bmp.extend_from_slice(&file_size.to_le_bytes());
+    bmp.extend_from_slice(&0u32.to_le_bytes());
+    bmp.extend_from_slice(&54u32.to_le_bytes());
+    bmp.extend_from_slice(&40u32.to_le_bytes());
+    bmp.extend_from_slice(&(width as i32).to_le_bytes());
+    bmp.extend_from_slice(&(-(height as i32)).to_le_bytes()); // top-down
+    bmp.extend_from_slice(&1u16.to_le_bytes());
+    bmp.extend_from_slice(&32u16.to_le_bytes());
+    bmp.extend_from_slice(&0u32.to_le_bytes());
+    bmp.extend_from_slice(&pixel_size.to_le_bytes());
+    bmp.extend_from_slice(&[0u8; 16]);
+    for px in rgba.chunks_exact(4).take(width * height) {
+        bmp.extend_from_slice(&[px[2], px[1], px[0], px[3]]); // BGRA
+    }
+    Some(format!("data:image/bmp;base64,{}", base64_encode(&bmp)))
+}
+
+fn base64_encode(input: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(((input.len() + 2) / 3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
+        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(TABLE[((n >> 12) & 63) as usize] as char);
+        out.push(if chunk.len() > 1 { TABLE[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if chunk.len() > 2 { TABLE[(n & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
 fn resize(window: &WebviewWindow, expanded: bool) {
     let (w, h) = if expanded { BIG } else { SMALL };
     let _ = window.set_size(LogicalSize::new(w, h));
@@ -62,6 +115,60 @@ fn resize(window: &WebviewWindow, expanded: bool) {
             + ((monitor.size().width as f64 - w * monitor.scale_factor()) / 2.0) as i32;
         let _ = window.set_position(PhysicalPosition::new(x, monitor.position().y));
     }
+}
+
+#[cfg(target_os = "windows")]
+fn is_clipboard_excluded() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn RegisterClipboardFormatW(lpsz_format: *const u16) -> u32;
+        fn IsClipboardFormatAvailable(format: u32) -> i32;
+        fn OpenClipboard(h_wnd_new_owner: isize) -> i32;
+        fn GetClipboardData(u_format: u32) -> isize;
+        fn CloseClipboard() -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalLock(h_mem: isize) -> *const u32;
+        fn GlobalUnlock(h_mem: isize) -> i32;
+    }
+
+    fn to_wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(std::iter::once(0)).collect()
+    }
+
+    unsafe {
+        let excl_name = to_wide("ExcludeClipboardContentFromMonitorProcessing");
+        let excl_fmt = RegisterClipboardFormatW(excl_name.as_ptr());
+        if excl_fmt != 0 && IsClipboardFormatAvailable(excl_fmt) != 0 {
+            return true;
+        }
+        let hist_name = to_wide("CanIncludeInClipboardHistory");
+        let hist_fmt = RegisterClipboardFormatW(hist_name.as_ptr());
+        if hist_fmt != 0 && IsClipboardFormatAvailable(hist_fmt) != 0 && OpenClipboard(0) != 0 {
+            let mut blocked = false;
+            let handle = GetClipboardData(hist_fmt);
+            if handle != 0 {
+                let ptr = GlobalLock(handle);
+                if !ptr.is_null() {
+                    if *ptr == 0 {
+                        blocked = true;
+                    }
+                    GlobalUnlock(handle);
+                }
+            }
+            CloseClipboard();
+            if blocked {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[cfg(not(target_os = "windows"))]
+fn is_clipboard_excluded() -> bool {
+    false
 }
 
 #[cfg(target_os = "windows")]
@@ -182,15 +289,40 @@ fn watch_clipboard(app: AppHandle) {
             if !state.0.lock().unwrap().watching {
                 continue;
             }
-            let Ok(text) = clipboard.get_text() else { continue };
-            let mut data = state.0.lock().unwrap();
-            if !data.watching || text.trim().is_empty() || text.len() > 20_000 || text == data.last_seen {
+            if is_clipboard_excluded() {
                 continue;
             }
-            data.last_seen = text.clone();
-            data.clips.retain(|c| c != &text);
-            data.clips.insert(0, text);
-            data.clips.truncate(20);
+            if let Ok(text) = clipboard.get_text() {
+                let mut data = state.0.lock().unwrap();
+                if data.watching && !text.trim().is_empty() && text.len() <= 20_000 && text != data.last_seen {
+                    data.last_seen = text.clone();
+                    data.clips.retain(|c| c.text.as_deref() != Some(text.as_str()));
+                    data.clips.insert(0, ClipEntry {
+                        kind: "text".into(),
+                        text: Some(text),
+                        image: None,
+                        rgba: None,
+                    });
+                    data.clips.truncate(20);
+                }
+                continue;
+            }
+            if let Ok(img) = clipboard.get_image() {
+                let sig = (img.width, img.height, img.bytes.len());
+                let mut data = state.0.lock().unwrap();
+                if data.watching && sig != data.last_img_sig && img.bytes.len() <= 8_000_000 {
+                    if let Some(data_url) = encode_bmp_data_url(img.width, img.height, &img.bytes) {
+                        data.last_img_sig = sig;
+                        data.clips.insert(0, ClipEntry {
+                            kind: "image".into(),
+                            text: Some(format!("Image ({}×{})", img.width, img.height)),
+                            image: Some(data_url),
+                            rgba: Some((img.width, img.height, img.bytes.into_owned())),
+                        });
+                        data.clips.truncate(20);
+                    }
+                }
+            }
         }
     });
 }
@@ -292,6 +424,54 @@ pub fn notch_expand(window: WebviewWindow, expanded: bool) -> Result<(), String>
 }
 
 #[tauri::command]
+pub fn notch_focus(window: WebviewWindow, focus: bool) -> Result<(), String> {
+    if window.label() != "notch" {
+        return Err("Forbidden".into());
+    }
+    let _ = window.set_focusable(focus);
+    if focus {
+        let _ = window.set_focus();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn notch_catch_action(
+    window: WebviewWindow,
+    app: AppHandle,
+    kind: String,
+    id: Option<String>,
+    text: Option<String>,
+) -> Result<(), String> {
+    if window.label() != "notch" {
+        return Err("Forbidden".into());
+    }
+    let payload = json!({ "kind": kind, "id": id, "text": text });
+    let _ = app.emit_to("main", "ember:notch-action", payload);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn notch_drag_file(window: WebviewWindow, state: State<Notch>, index: usize) -> Result<(), String> {
+    if window.label() != "notch" {
+        return Err("Forbidden".into());
+    }
+    let path = {
+        let data = state.0.lock().unwrap();
+        data.files.get(index).cloned().ok_or("File not found")?
+    };
+    let icon = include_bytes!("../icons/32x32.png").to_vec();
+    let item = drag::DragItem::Files(vec![path]);
+    let image = drag::Image::Raw(icon);
+    let options = drag::Options {
+        mode: drag::DragMode::Copy,
+        ..Default::default()
+    };
+    drag::start_drag(&window, item, image, |_, _| {}, options).map_err(|e| format!("{e:?}"))?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn notch_action(
     window: WebviewWindow,
     app: AppHandle,
@@ -315,11 +495,26 @@ pub fn notch_action(
         }
         "clear" => data.clips.clear(),
         "copy" => {
-            let text = data.clips.get(index).cloned().ok_or("Item not found")?;
-            data.last_seen = text.clone();
-            arboard::Clipboard::new()
-                .and_then(|mut c| c.set_text(text))
-                .map_err(|e| e.to_string())?;
+            let entry = data.clips.get(index).cloned().ok_or("Item not found")?;
+            if entry.kind == "image" {
+                if let Some((w, h, bytes)) = entry.rgba {
+                    data.last_img_sig = (w, h, bytes.len());
+                    arboard::Clipboard::new()
+                        .and_then(|mut c| {
+                            c.set_image(arboard::ImageData {
+                                width: w,
+                                height: h,
+                                bytes: bytes.into(),
+                            })
+                        })
+                        .map_err(|e| e.to_string())?;
+                }
+            } else if let Some(text) = entry.text {
+                data.last_seen = text.clone();
+                arboard::Clipboard::new()
+                    .and_then(|mut c| c.set_text(text))
+                    .map_err(|e| e.to_string())?;
+            }
         }
         // Shows the file in its folder, so a dropped program is never run from the tray.
         "reveal" => {

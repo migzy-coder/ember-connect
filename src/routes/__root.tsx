@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 import { MotionConfig } from "motion/react";
+import { Toaster } from "sonner";
 import { ClerkProvider, useAuth } from "@clerk/tanstack-react-start";
 import { TabBar, TAB_PATHS } from "@/components/ember/TabBar";
 import { WelcomeIntro } from "@/components/ember/WelcomeIntro";
@@ -191,6 +192,7 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <MotionConfig reducedMotion="user">
+        <Toaster position="top-center" />
         <WelcomeIntro />
         {isDesktop ? <div className="desktop-workspace">
           <aside className="desktop-sidebar">

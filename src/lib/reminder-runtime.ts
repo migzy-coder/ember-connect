@@ -1,7 +1,7 @@
 import { emitTauriEvent, getDesktopPrefs } from "./desktop-prefs";
 import { focusMode } from "./focus-mode";
 import { getCurrentPlan, hasFeature } from "./entitlements";
-import { hydrateNoteMedia, notesService } from "./notes-store";
+import { guessType, hydrateNoteMedia, notesService } from "./notes-store";
 import { localStorageAdapter } from "./platform/storage";
 import { getLocalDevice } from "./platform/workspace";
 import { ensurePushSubscription } from "./push-client";
@@ -94,6 +94,7 @@ function sendNotchCatches() {
         return {
           id: n.id,
           title: n.title || n.body || "Untitled catch",
+          hasReminder: Boolean(n.reminder),
           photo: n.photoDataUrl,
           audio: n.audioDataUrl,
         };
@@ -290,12 +291,27 @@ export function startReminderRuntime() {
   started = true;
   schedule();
   startLocationWatch();
+  let stopTauriAction: (() => void) | undefined;
   if ("__TAURI_INTERNALS__" in window) {
     const prefs = getDesktopPrefs();
     emitTauriEvent("ember:set-notch-enabled", { enabled: prefs.notchEnabled });
     emitTauriEvent("ember:set-autostart", { enabled: prefs.autostartEnabled });
     sendNotchCatches();
     setTimeout(showRecentCatchesDigest, 3500);
+    void import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<{ kind?: string; id?: string; text?: string }>("ember:notch-action", (event) => {
+        const detail = event.payload;
+        if (!detail) return;
+        if (detail.kind === "done" && detail.id) notesService.complete(detail.id);
+        else if (detail.kind === "snooze" && detail.id) notesService.snooze(detail.id, 10);
+        else if (detail.kind === "create" && detail.text?.trim()) {
+          const text = detail.text.trim();
+          notesService.create({ title: text.split("\n")[0]?.slice(0, 80) || text, body: text, type: guessType(text) });
+        }
+      }).then((unlisten) => {
+        stopTauriAction = unlisten;
+      }),
+    ).catch(() => {});
   }
   unsubscribe = notesService.subscribe(() => {
     schedule();
@@ -311,6 +327,7 @@ export function startReminderRuntime() {
   }, 15_000);
   return () => {
     started = false;
+    stopTauriAction?.();
     unsubscribe?.();
     unsubscribe = undefined;
     for (const timer of timers.values()) clearTimeout(timer);

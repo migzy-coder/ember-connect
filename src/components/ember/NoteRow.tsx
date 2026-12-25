@@ -2,6 +2,8 @@ import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
 import { Archive, Bell, Check, Lightbulb, Bug, Bookmark, Laptop, Smartphone } from "lucide-react";
 import { animate, motion, useMotionValue, useTransform, type PanInfo } from "motion/react";
+import { toast } from "sonner";
+import { useMediaUrl } from "@/lib/media-store";
 import { formatWhen, notesService, type Note } from "@/lib/notes-store";
 import { haptic } from "@/lib/platform";
 import { spring } from "@/lib/motion";
@@ -14,6 +16,7 @@ export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
   const doneOpacity = useTransform(x, [0, 80], [0, 1]);
   const archOpacity = useTransform(x, [-80, 0], [1, 0]);
   const dragged = useRef(false);
+  const photoUrl = useMediaUrl(note.photoDataUrl);
 
   const onDragEnd = (_: unknown, info: PanInfo) => {
     const dx = info.offset.x;
@@ -22,7 +25,15 @@ export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
       notesService.update(note.id, { status: note.status === "completed" ? "active" : "completed" });
     } else if (dx < -90) {
       haptic("success");
-      notesService.update(note.id, { status: note.status === "archived" ? "active" : "archived" });
+      const prevStatus = note.status;
+      const nextStatus = prevStatus === "archived" ? "active" : "archived";
+      notesService.update(note.id, { status: nextStatus });
+      toast(nextStatus === "archived" ? "Archived" : "Restored", {
+        action: {
+          label: "Undo",
+          onClick: () => notesService.update(note.id, { status: prevStatus }),
+        },
+      });
     }
     void animate(x, 0, spring.snappy);
   };
@@ -66,7 +77,7 @@ export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
             <span className="shrink-0 text-xs text-muted-foreground">{meta ?? formatWhen(note.createdAt).split(" · ")[0]}</span>
           </div>
           {preview && <p className="mt-0.5 line-clamp-2 text-sm leading-snug text-muted-foreground">{preview}</p>}
-          {note.photoDataUrl && <img src={note.photoDataUrl} alt="Attached catch" className="mt-3 h-32 w-full rounded object-cover" />}
+          {photoUrl && <img src={photoUrl} alt="Attached catch" className="mt-3 h-32 w-full rounded object-cover" />}
           <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
             <Icon className="size-3.5" /> {typeLabel[note.type]}
             {note.status !== "active" && <span className="capitalize">· {note.status}</span>}

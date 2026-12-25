@@ -163,6 +163,9 @@ pub fn run() {
             notch::notch_media,
             notch::notch_catches,
             notch::notch_expand,
+            notch::notch_focus,
+            notch::notch_catch_action,
+            notch::notch_drag_file,
             notch::notch_action
         ])
         .on_window_event(|window, event| {
