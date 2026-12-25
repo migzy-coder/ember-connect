@@ -1,6 +1,6 @@
 [package]
 name = "ember-desktop"
-version = "1.0.7"
+version = "1.0.8"
 description = "Ember desktop app"
 authors = ["Ember"]
 edition = "2021"
