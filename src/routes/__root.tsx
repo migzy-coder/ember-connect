@@ -19,7 +19,7 @@ import { StateAnimation } from "@/components/ember/StateAnimation";
 import { applyTheme, getThemePref, themeBootScript } from "@/lib/theme";
 
 import appCss from "../styles.css?url";
-import { pushNotchUpdate, startReminderRuntime } from "@/lib/reminder-runtime";
+import { playAttentionChime, pushNotchUpdate, startReminderRuntime } from "@/lib/reminder-runtime";
 import { clearGuestNotes, getGuestNotesCount, mergeSyncedNotes, migrateGuestNotesToCurrentScope, notesService, setNotesAccountScope } from "@/lib/notes-store";
 import { createHttpSyncProvider, getSyncCursor, setSyncAccountScope, setSyncCursor, syncQueue, useSyncError } from "@/lib/sync-queue";
 import { getLocalDevice, syncDevices, workspaceService } from "@/lib/platform/workspace";
@@ -273,6 +273,7 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
             const incoming = result.changes.filter((n) => !prevIds.has(n.id));
             if (incoming.length) {
               pushNotchUpdate(`New from phone: ${incoming[0]!.title || "Catch"}`, false);
+              playAttentionChime();
             }
           }
           if (!savedCursor && !result.changes.length) {

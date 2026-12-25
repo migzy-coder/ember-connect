@@ -44,13 +44,26 @@ function parseDataImage(dataUrl?: string): { mimeType: string; data: string } | 
   return { mimeType: match[1]!, data: match[2]! };
 }
 
-async function isAuthorized(request: Request, env: Env, origin: string): Promise<boolean> {
-  if (!env.CLERK_SECRET_KEY || !env.CLERK_PUBLISHABLE_KEY) return false;
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+function checkRateLimit(key: string, limit = 20, windowMs = 60_000): boolean {
+  const now = Date.now();
+  const cur = rateBuckets.get(key);
+  if (!cur || now > cur.resetAt) {
+    rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (cur.count >= limit) return false;
+  cur.count += 1;
+  return true;
+}
+
+async function authorizeUser(request: Request, env: Env, origin: string): Promise<string | null> {
+  if (!env.CLERK_SECRET_KEY || !env.CLERK_PUBLISHABLE_KEY) return null;
   const bearer = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   if (bearer) {
     try {
-      await verifyToken(bearer, { secretKey: env.CLERK_SECRET_KEY });
-      return true;
+      const verified = await verifyToken(bearer, { secretKey: env.CLERK_SECRET_KEY });
+      return verified.sub;
     } catch {
       /* Fall through to session cookie verification. */
     }
@@ -58,9 +71,9 @@ async function isAuthorized(request: Request, env: Env, origin: string): Promise
   try {
     const clerk = createClerkClient({ secretKey: env.CLERK_SECRET_KEY, publishableKey: env.CLERK_PUBLISHABLE_KEY });
     const auth = await clerk.authenticateRequest(request, { acceptsToken: "session_token", authorizedParties: [origin] });
-    return auth.isAuthenticated;
+    return auth.isAuthenticated ? (auth.toAuth().userId ?? "session") : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -70,8 +83,9 @@ export async function handleAiChat(request: Request, env: Env): Promise<Response
   if (!origin || origin !== new URL(request.url).origin) return jsonResponse({ error: "Request not allowed." }, 403);
   if (!env.CLERK_SECRET_KEY || !env.CLERK_PUBLISHABLE_KEY) return jsonResponse({ error: "Sign-in is not available right now." }, 503);
 
-  const ok = await isAuthorized(request, env, origin);
-  if (!ok) return jsonResponse({ error: "Please sign in to talk with Ember AI." }, 401);
+  const userId = await authorizeUser(request, env, origin);
+  if (!userId) return jsonResponse({ error: "Please sign in to talk with Ember AI." }, 401);
+  if (!checkRateLimit(userId)) return jsonResponse({ error: "Too many AI requests. Please wait a minute." }, 429);
   if (!env.GEMINI_API_KEY) return jsonResponse({ error: "Ember AI is not configured yet." }, 503);
 
   let input: {

@@ -12,6 +12,7 @@ import { useWorkspace, workspaceService } from '@/lib/platform/workspace';
 import { useLocale } from '@/lib/locale';
 import { checkForAppUpdate } from '@/lib/app-updater';
 import { updateDesktopPrefs, useDesktopPrefs } from '@/lib/desktop-prefs';
+import { playAttentionChime } from '@/lib/reminder-runtime';
 
 export const Route = createFileRoute('/profile')({ head: () => pageHead('Your profile', 'Your account, Ember appearance and preferences.'), component: Profile });
 
@@ -122,6 +123,33 @@ function ProfilePage({ accountName, email, accountLoading = false, signedIn = fa
             className="size-5 accent-primary"
           />
         </label>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>{fr ? 'Son d’attention (carillon)' : 'Attention chime sound'}</span>
+          <input
+            type="checkbox"
+            checked={desktopPrefs.soundEnabled}
+            onChange={(e) => updateDesktopPrefs({ soundEnabled: e.target.checked })}
+            className="size-5 accent-primary"
+          />
+        </label>
+        <div className="flex items-center gap-3 pt-1">
+          <span className="text-xs text-muted-foreground">{fr ? 'Volume' : 'Volume'}</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={desktopPrefs.soundVolume}
+            onChange={(e) => updateDesktopPrefs({ soundVolume: Number(e.target.value) })}
+            className="flex-1 accent-primary"
+          />
+          <Pressable
+            onClick={() => playAttentionChime(desktopPrefs.soundVolume)}
+            className="rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium"
+          >
+            {fr ? 'Tester' : 'Test sound'}
+          </Pressable>
+        </div>
       </section>
     )}
     <section className="border-b border-border py-5"><label htmlFor="ember-language" className="mb-2 block text-sm font-semibold">{fr ? 'Langue' : 'Language'}</label><select id="ember-language" value={locale} onChange={e => setLocale(e.target.value as 'en' | 'fr')} className="h-12 w-full rounded-xl border border-border bg-card px-3"><option value="fr">Français</option><option value="en">English</option></select><p className="mt-2 text-xs text-muted-foreground">{fr ? 'Détectée depuis la langue de votre téléphone. Vous pouvez la modifier ici.' : 'Detected from your phone language. You can change it here.'}</p></section>

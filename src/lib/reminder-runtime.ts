@@ -11,9 +11,46 @@ const NOTIFIED_KEY = "ember.notified-reminders.v1";
 const DIGEST_KEY = "ember.desktop-digest-day.v1";
 const LOCATION_STATE_KEY = "ember.location-state.v1";
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+const chimeRepeats = new Map<string, { count: number; timer: ReturnType<typeof setTimeout> }>();
 let unsubscribe: (() => void) | undefined;
 let watchId: number | undefined;
 let started = false;
+
+export function playAttentionChime(volumeOverride?: number) {
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+  const prefs = getDesktopPrefs();
+  if (volumeOverride === undefined && (!prefs.soundEnabled || focusMode.active())) return;
+  emitTauriEvent("ember:play-chime", { volume: volumeOverride ?? prefs.soundVolume });
+}
+
+function stopChimeRepeats(noteId: string) {
+  const existing = chimeRepeats.get(noteId);
+  if (existing) {
+    clearTimeout(existing.timer);
+    chimeRepeats.delete(noteId);
+  }
+}
+
+function startChimeRepeats(noteId: string) {
+  stopChimeRepeats(noteId);
+  const scheduleNext = (count: number) => {
+    if (count >= 3) {
+      chimeRepeats.delete(noteId);
+      return;
+    }
+    const timer = setTimeout(() => {
+      const current = notesService.get(noteId);
+      if (!current?.reminder || current.status === "completed" || current.status === "archived") {
+        chimeRepeats.delete(noteId);
+        return;
+      }
+      playAttentionChime();
+      scheduleNext(count + 1);
+    }, 60_000);
+    chimeRepeats.set(noteId, { count, timer });
+  };
+  scheduleNext(0);
+}
 
 function readSet(key: string): Record<string, number | boolean> { try { return JSON.parse(localStorageAdapter.get(key) ?? "{}") as Record<string, number | boolean>; } catch { return {}; } }
 function writeSet(key: string, value: Record<string, number | boolean>) { try { localStorageAdapter.set(key, JSON.stringify(value)); } catch { /* Notifications are best effort when local storage is full. */ } }
@@ -66,13 +103,17 @@ async function notify(noteId: string, title: string, body: string) {
 
   if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
     pushNotchUpdate(title || "Ember reminder", true);
+    playAttentionChime();
+    startChimeRepeats(noteId);
     sent[`${noteId}:${today}`] = true; writeSet(NOTIFIED_KEY, sent);
-    try {
-      const notif = await import("@tauri-apps/plugin-notification");
-      let granted = await notif.isPermissionGranted();
-      if (!granted) granted = (await notif.requestPermission()) === "granted";
-      if (granted) notif.sendNotification({ title, body });
-    } catch { /* Native Windows toast is secondary to the desktop notch. */ }
+    if (!getDesktopPrefs().soundEnabled) {
+      try {
+        const notif = await import("@tauri-apps/plugin-notification");
+        let granted = await notif.isPermissionGranted();
+        if (!granted) granted = (await notif.requestPermission()) === "granted";
+        if (granted) notif.sendNotification({ title, body });
+      } catch { /* Native Windows toast is secondary to the desktop notch. */ }
+    }
     return;
   }
 
@@ -206,6 +247,7 @@ export function startReminderRuntime() {
     started = false; unsubscribe?.(); unsubscribe = undefined;
     if (onNotchAction) window.removeEventListener("ember:notch-action", onNotchAction);
     for (const timer of timers.values()) clearTimeout(timer); timers.clear();
+    for (const rep of chimeRepeats.values()) clearTimeout(rep.timer); chimeRepeats.clear();
     if (watchId !== undefined) navigator.geolocation?.clearWatch(watchId); watchId = undefined;
     window.removeEventListener("online", onOnline); clearInterval(syncInterval);
   };

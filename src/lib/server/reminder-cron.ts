@@ -10,7 +10,7 @@ export async function runDueReminderPush(env: ServerEnv): Promise<void> {
   const now = Date.now();
   const windowStart = now - 24 * 60 * 60 * 1000;
   const rows = await db
-    .prepare("SELECT user_id, note_id, note_json FROM ember_notes WHERE deleted = 0 AND note_json LIKE '%\"reminder\":%' LIMIT 1000")
+    .prepare("SELECT user_id, note_id, note_json FROM ember_notes WHERE deleted = 0 AND note_json LIKE '%\"reminder\":%' ORDER BY updated_at DESC LIMIT 2000")
     .all<{ user_id: string; note_id: string; note_json: string }>();
 
   const vapid = {
@@ -30,11 +30,11 @@ export async function runDueReminderPush(env: ServerEnv): Promise<void> {
     const due = Date.parse(note.reminder.at);
     if (!Number.isFinite(due) || due > now || due < windowStart) continue;
 
-    const claim = await db
-      .prepare("INSERT OR IGNORE INTO ember_sent_notifications (user_id, note_id, reminder_at, sent_at) VALUES (?, ?, ?, ?)")
-      .bind(row.user_id, row.note_id, note.reminder.at, new Date(now).toISOString())
-      .run();
-    if (!claim.meta.changes) continue;
+    const already = await db
+      .prepare("SELECT 1 AS ok FROM ember_sent_notifications WHERE user_id = ? AND note_id = ? AND reminder_at = ?")
+      .bind(row.user_id, row.note_id, note.reminder.at)
+      .first<{ ok: number }>();
+    if (already) continue;
 
     const targetDevice = note.reminder.deviceId;
     const subsQuery =
@@ -54,6 +54,7 @@ export async function runDueReminderPush(env: ServerEnv): Promise<void> {
         .all<{ endpoint: string; p256dh: string; auth: string }>();
     }
 
+    let delivered = 0;
     for (const sub of subs.results) {
       try {
         const result = await sendWebPush(
@@ -66,7 +67,9 @@ export async function runDueReminderPush(env: ServerEnv): Promise<void> {
           },
           vapid,
         );
-        if (result.gone) {
+        if (result.ok) {
+          delivered += 1;
+        } else if (result.gone) {
           await db
             .prepare("DELETE FROM ember_push_subscriptions WHERE user_id = ? AND endpoint = ?")
             .bind(row.user_id, sub.endpoint)
@@ -75,6 +78,13 @@ export async function runDueReminderPush(env: ServerEnv): Promise<void> {
       } catch (err) {
         console.warn("Web push delivery failed", err);
       }
+    }
+
+    if (delivered > 0) {
+      await db
+        .prepare("INSERT OR IGNORE INTO ember_sent_notifications (user_id, note_id, reminder_at, sent_at) VALUES (?, ?, ?, ?)")
+        .bind(row.user_id, row.note_id, note.reminder.at, new Date(now).toISOString())
+        .run();
     }
   }
 }

@@ -7,6 +7,19 @@ type Env = {
   GEMINI_MODEL?: string;
 };
 
+const reflectionBuckets = new Map<string, { count: number; resetAt: number }>();
+function checkReflectionRateLimit(key: string, limit = 15, windowMs = 60_000): boolean {
+  const now = Date.now();
+  const cur = reflectionBuckets.get(key);
+  if (!cur || now > cur.resetAt) {
+    reflectionBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (cur.count >= limit) return false;
+  cur.count += 1;
+  return true;
+}
+
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status,
   headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
@@ -27,6 +40,8 @@ export async function handleAiReflection(request: Request, env: Env): Promise<Re
     return json({ error: "Could not verify your Ember session." }, 401);
   }
   if (!auth.isAuthenticated) return json({ error: "Please sign in to use reflections." }, 401);
+  const uid = auth.toAuth().userId ?? "session";
+  if (!checkReflectionRateLimit(uid)) return json({ error: "Too many reflection requests. Please wait a minute." }, 429);
   if (!env.GEMINI_API_KEY) return json({ error: "AI reflections are not configured yet." }, 503);
 
   let input: { title?: unknown; body?: unknown };

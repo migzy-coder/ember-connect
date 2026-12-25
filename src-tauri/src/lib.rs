@@ -1,7 +1,7 @@
 use serde_json::Value;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc,
+    Arc, Mutex, OnceLock,
 };
 use tauri::{
     menu::{Menu, MenuItem},
@@ -111,6 +111,51 @@ fn is_foreground_fullscreen() -> bool {
 fn is_foreground_fullscreen() -> bool {
     false
 }
+
+#[cfg(target_os = "windows")]
+fn play_chime_wav(volume: f32) {
+    static CHIME_RAW: &[u8] = include_bytes!("../ember-chime.wav");
+    static ACTIVE_BUF: OnceLock<Mutex<Vec<u8>>> = OnceLock::new();
+
+    #[link(name = "winmm")]
+    extern "system" {
+        fn PlaySoundW(psz_sound: *const u8, hmod: isize, fdw_sound: u32) -> i32;
+    }
+
+    const SND_ASYNC: u32 = 0x0001;
+    const SND_NODEFAULT: u32 = 0x0002;
+    const SND_MEMORY: u32 = 0x0004;
+
+    let vol = volume.clamp(0.0, 1.0);
+    if vol <= 0.01 {
+        return;
+    }
+
+    let mut scaled = CHIME_RAW.to_vec();
+    if scaled.len() > 44 && (vol - 1.0).abs() > 0.01 {
+        for chunk in scaled[44..].chunks_exact_mut(2) {
+            let sample = i16::from_le_bytes([chunk[0], chunk[1]]) as f32;
+            let out = (sample * vol).clamp(-32768.0, 32767.0) as i16;
+            let bytes = out.to_le_bytes();
+            chunk[0] = bytes[0];
+            chunk[1] = bytes[1];
+        }
+    }
+
+    let lock = ACTIVE_BUF.get_or_init(|| Mutex::new(Vec::new()));
+    if let Ok(mut guard) = lock.lock() {
+        unsafe {
+            PlaySoundW(std::ptr::null(), 0, 0);
+        }
+        *guard = scaled;
+        unsafe {
+            PlaySoundW(guard.as_ptr(), 0, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn play_chime_wav(_volume: f32) {}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -273,6 +318,14 @@ pub fn run() {
                     );
                     let _ = main.eval(&js);
                 }
+            });
+
+            app.listen("ember:play-chime", move |event| {
+                let volume = serde_json::from_str::<Value>(event.payload())
+                    .ok()
+                    .and_then(|v| v.get("volume").and_then(|n| n.as_f64()))
+                    .unwrap_or(0.85) as f32;
+                std::thread::spawn(move || play_chime_wav(volume));
             });
 
             let open_item = MenuItem::with_id(app, "open", "Open Ember", true, None::<&str>)?;
