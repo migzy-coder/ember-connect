@@ -1,12 +1,35 @@
-const CACHE = "ember-shell-v3";
-const SHELL = ["/home", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png", "/animations/404.json", "/animations/loading.json"];
+const CACHE = "ember-shell-v4";
+const SHELL = [
+  "/",
+  "/home",
+  "/notes",
+  "/capture",
+  "/ai",
+  "/profile",
+  "/download",
+  "/manifest.webmanifest",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/animations/404.json",
+  "/animations/loading.json",
+];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => Promise.allSettled(SHELL.map((url) => cache.add(url))))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("ember-shell-") && key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim()));
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("ember-shell-") && key !== CACHE).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim()),
+  );
 });
 
 self.addEventListener("message", (event) => {
@@ -38,32 +61,59 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const noteId = event.notification.data?.noteId;
   const destination = noteId ? `/notes/${encodeURIComponent(noteId)}` : "/home";
-  event.waitUntil(self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clients) => {
-    const existing = clients.find((client) => new URL(client.url).origin === self.location.origin);
-    if (existing) {
-      await existing.navigate(destination);
-      await existing.focus();
-      return;
-    }
-    await self.clients.openWindow(destination);
-  }));
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clients) => {
+      const existing = clients.find((client) => new URL(client.url).origin === self.location.origin);
+      if (existing) {
+        await existing.navigate(destination);
+        await existing.focus();
+        return;
+      }
+      await self.clients.openWindow(destination);
+    }),
+  );
 });
 
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/")) return;
+
   if (request.mode === "navigate") {
-    event.respondWith(fetch(request).then((response) => {
-      if (response.ok) void caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
-      return response;
-    }).catch(async () => (await caches.match(request)) || (await caches.match("/home")) || Response.error()));
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) void caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
+          return response;
+        })
+        .catch(
+          async () =>
+            (await caches.match(request, { ignoreSearch: true })) ||
+            (await caches.match("/home")) ||
+            (await caches.match("/")) ||
+            Response.error(),
+        ),
+    );
     return;
   }
-  if (url.pathname.startsWith("/assets/")) {
-    event.respondWith(caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-      if (response.ok) void caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
-      return response;
-    })));
+
+  if (
+    url.pathname.startsWith("/assets/") ||
+    url.pathname.startsWith("/animations/") ||
+    /\.(js|css|png|jpg|svg|webp|woff2?|json|webmanifest)$/i.test(url.pathname)
+  ) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request)
+            .then((response) => {
+              if (response.ok) void caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
+              return response;
+            })
+            .catch(() => Response.error()),
+      ),
+    );
   }
 });

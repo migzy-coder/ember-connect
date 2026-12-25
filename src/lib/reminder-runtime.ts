@@ -7,6 +7,7 @@ import { ensurePushSubscription } from "./push-client";
 import { syncQueue } from "./sync-queue";
 
 const NOTIFIED_KEY = "ember.notified-reminders.v1";
+const DIGEST_KEY = "ember.desktop-digest-day.v1";
 const LOCATION_STATE_KEY = "ember.location-state.v1";
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 let unsubscribe: (() => void) | undefined;
@@ -15,6 +16,34 @@ let started = false;
 
 function readSet(key: string): Record<string, number | boolean> { try { return JSON.parse(localStorageAdapter.get(key) ?? "{}") as Record<string, number | boolean>; } catch { return {}; } }
 function writeSet(key: string, value: Record<string, number | boolean>) { try { localStorageAdapter.set(key, JSON.stringify(value)); } catch { /* Notifications are best effort when local storage is full. */ } }
+function emitDesktopNotch(title: string, items: string[]) {
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+  try {
+    const tauri = (window as Window & { __TAURI_INTERNALS__?: { invoke?: (cmd: string, args?: unknown) => Promise<unknown> } }).__TAURI_INTERNALS__;
+    void tauri?.invoke?.("plugin:event|emit", {
+      event: "ember:show-notch",
+      payload: { title, items: items.slice(0, 4) },
+    });
+  } catch { /* Notch is best effort on desktop. */ }
+}
+
+function showRecentCatchesDigest() {
+  if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
+  const today = new Date().toISOString().slice(0, 10);
+  if (localStorageAdapter.get(DIGEST_KEY) === today) return;
+  const cutoff = Date.now() - 4 * 24 * 60 * 60 * 1000;
+  const recent = notesService
+    .list()
+    .filter((n) => n.status !== "archived" && n.status !== "completed" && Date.parse(n.createdAt) >= cutoff)
+    .slice(0, 4);
+  if (!recent.length) return;
+  localStorageAdapter.set(DIGEST_KEY, today);
+  emitDesktopNotch(
+    `Ember · ${recent.length} recent catch${recent.length > 1 ? "es" : ""}`,
+    recent.map((n) => n.title || n.body || "Untitled catch"),
+  );
+}
+
 async function notify(noteId: string, title: string, body: string) {
   if (focusMode.active()) { setTimeout(() => void notify(noteId, title, body), 60_000); return; }
   const sent = readSet(NOTIFIED_KEY);
@@ -22,16 +51,15 @@ async function notify(noteId: string, title: string, body: string) {
   if (sent[noteId] === true || sent[`${noteId}:${today}`] === true) return;
 
   if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+    emitDesktopNotch(title || "Ember reminder", [body || "Your reminder is due."]);
+    sent[`${noteId}:${today}`] = true; writeSet(NOTIFIED_KEY, sent);
     try {
       const notif = await import("@tauri-apps/plugin-notification");
       let granted = await notif.isPermissionGranted();
       if (!granted) granted = (await notif.requestPermission()) === "granted";
-      if (granted) {
-        notif.sendNotification({ title, body });
-        sent[`${noteId}:${today}`] = true; writeSet(NOTIFIED_KEY, sent);
-        return;
-      }
-    } catch { /* Fall back to WebView Notification API below. */ }
+      if (granted) notif.sendNotification({ title, body });
+    } catch { /* Native Windows toast is secondary to the desktop notch. */ }
+    return;
   }
 
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
@@ -131,6 +159,7 @@ export function startReminderRuntime() {
   if (started || typeof window === "undefined") return () => {};
   started = true;
   schedule(); startLocationWatch();
+  setTimeout(showRecentCatchesDigest, 3500);
   unsubscribe = notesService.subscribe(schedule);
   const onOnline = () => { void syncQueue.flush().catch(() => {}); };
   window.addEventListener("online", onOnline);

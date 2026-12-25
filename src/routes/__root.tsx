@@ -26,7 +26,7 @@ import { getLocalDevice, syncDevices, workspaceService } from "@/lib/platform/wo
 import { ensurePushSubscription, setPushContext } from "@/lib/push-client";
 import { checkForNativeDesktopUpdate } from "@/lib/app-updater";
 import { LocaleProvider } from "@/lib/locale";
-import { Bell, FileText, Folder, LayoutDashboard, Plus, Settings } from "lucide-react";
+import { Bell, FileText, Folder, LayoutDashboard, Plus, Settings, Sparkles } from "lucide-react";
 
 
 function NotFoundComponent() {
@@ -201,6 +201,7 @@ function RootComponent() {
               <Link to="/notes" className={pathname.startsWith("/notes") ? "active" : ""}><FileText />My Notes</Link>
               <Link to="/notes" search={{ type: "idea" }}><Folder />Categories</Link>
               <Link to="/notes" search={{ status: "active" }}><Bell />Reminders</Link>
+              <Link to="/ai" className={pathname === "/ai" ? "active" : ""}><Sparkles />Ember AI</Link>
               <Link to="/profile" className={pathname === "/profile" ? "active" : ""}><Settings />Settings</Link>
             </nav>
             <div className="desktop-sidebar-bottom"><Link to="/auth" className="desktop-account-link">Sign in / Connect devices</Link><small>Use the same Ember account on your phone and PC.</small></div>
@@ -220,9 +221,28 @@ function RootComponent() {
 
 function NotesAccountScope({ children }: { children: ReactNode }) {
   const { isLoaded, userId, getToken } = useAuth();
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(() => typeof navigator !== "undefined" && !navigator.onLine);
+
+  useEffect(() => {
+    if (isLoaded) return;
+    try {
+      const cachedScope = localStorage.getItem("ember.last-user-id.v1");
+      if (cachedScope) setNotesAccountScope(cachedScope);
+    } catch { /* ignore */ }
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setReady(true);
+      return;
+    }
+    const offlineFallback = window.setTimeout(() => setReady(true), 2000);
+    return () => window.clearTimeout(offlineFallback);
+  }, [isLoaded]);
+
   useEffect(() => {
     if (!isLoaded) return;
+    try {
+      if (userId) localStorage.setItem("ember.last-user-id.v1", userId);
+      else localStorage.removeItem("ember.last-user-id.v1");
+    } catch { /* ignore */ }
     setNotesAccountScope(userId ?? null);
     if (userId) {
       const localDevice = getLocalDevice();

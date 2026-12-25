@@ -3,6 +3,7 @@ import "./lib/error-capture";
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { handleClerkWebhook } from "./lib/server/clerk-webhook";
+import { handleAiChat } from "./lib/server/ai-chat";
 import { handleAiReflection } from "./lib/server/ai-reflection";
 import { handleDevices } from "./lib/server/devices";
 import { handlePush } from "./lib/server/push";
@@ -86,6 +87,7 @@ export default {
       const url = new URL(request.url);
       if (url.pathname === "/api/download/windows") return await handleWindowsDownloadRedirect();
       if (url.pathname === "/api/webhooks/clerk") return await handleClerkWebhook(request, env as Parameters<typeof handleClerkWebhook>[1]);
+      if (url.pathname === "/api/ai/chat") return await handleAiChat(request, env as Parameters<typeof handleAiChat>[1]);
       if (url.pathname === "/api/ai/reflection") return await handleAiReflection(request, env as Parameters<typeof handleAiReflection>[1]);
       if (url.pathname === "/api/sync") return await handleSync(request, env as ServerEnv);
       if (url.pathname === "/api/devices") return await handleDevices(request, env as ServerEnv);

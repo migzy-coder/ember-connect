@@ -1,7 +1,8 @@
+use serde_json::Value;
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    Manager, WindowEvent,
+    Listener, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
@@ -11,6 +12,42 @@ fn show_main_window(app: &tauri::AppHandle) {
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+fn open_notch_window(app: &tauri::AppHandle, payload_json: &str) {
+    if let Some(existing) = app.get_webview_window("notch") {
+        let _ = existing.close();
+    }
+    let encoded: String = payload_json
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{:02X}", b),
+        })
+        .collect();
+    let url = WebviewUrl::App(format!("notch.html#{}", encoded).into());
+    let width = 420.0;
+    let height = 155.0;
+    let mut builder = WebviewWindowBuilder::new(app, "notch", url)
+        .title("Ember")
+        .inner_size(width, height)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .focused(false);
+
+    if let Ok(Some(monitor)) = app.primary_monitor() {
+        let size = monitor.size();
+        let scale = monitor.scale_factor();
+        let logical_w = size.width as f64 / scale;
+        let x = ((logical_w - width) / 2.0).max(0.0);
+        builder = builder.position(x, 12.0);
+    }
+    let _ = builder.build();
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -36,6 +73,29 @@ pub fn run() {
                     let _ = window.hide();
                 }
             }
+
+            let handle_show = app.handle().clone();
+            app.listen("ember:show-notch", move |event| {
+                let raw = event.payload();
+                if serde_json::from_str::<Value>(raw).is_ok() {
+                    open_notch_window(&handle_show, raw);
+                }
+            });
+
+            let handle_open = app.handle().clone();
+            app.listen("ember:open-main", move |_| {
+                if let Some(notch) = handle_open.get_webview_window("notch") {
+                    let _ = notch.close();
+                }
+                show_main_window(&handle_open);
+            });
+
+            let handle_close = app.handle().clone();
+            app.listen("ember:close-notch", move |_| {
+                if let Some(notch) = handle_close.get_webview_window("notch") {
+                    let _ = notch.close();
+                }
+            });
 
             let open_item = MenuItem::with_id(app, "open", "Open Ember", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Ember", true, None::<&str>)?;

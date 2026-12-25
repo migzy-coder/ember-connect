@@ -1,5 +1,5 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
-import { Camera, Home, Mic, NotebookPen, PenLine, Plus, UserRound } from "lucide-react";
+import { Camera, Home, Mic, NotebookPen, PenLine, Plus, Sparkles, UserRound } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 import { hasDraft } from "@/lib/draft";
@@ -13,6 +13,7 @@ import { useLocale } from "@/lib/locale";
 const tabs = [
   { to: "/home", label: "Home", icon: Home },
   { to: "/notes", label: "Catches", icon: NotebookPen },
+  { to: "/ai", label: "AI", icon: Sparkles },
   { to: "/profile", label: "Profile", icon: UserRound },
 ] as const;
 
@@ -46,7 +47,7 @@ export function TabBar() {
       >
         {on && <motion.span layoutId="tab-pill" transition={spring.indicator} className="absolute inset-x-1.5 inset-y-0 rounded-2xl bg-accent" />}
         <Icon className="relative size-[22px]" strokeWidth={on ? 2.2 : 1.8} />
-        <span className="relative">{fr ? ({ Home: 'Accueil', Catches: 'Pensées', Profile: 'Profil' } as const)[t.label] : t.label}</span>
+        <span className="relative">{fr ? ({ Home: 'Accueil', Catches: 'Pensées', AI: 'IA', Profile: 'Profil' } as const)[t.label] : t.label}</span>
       </Link>
     );
   };
