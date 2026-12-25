@@ -4,8 +4,6 @@
   "version": "1.0.7",
   "identifier": "com.miguelyango.ember",
   "build": {
-    "devUrl": "http://localhost:5173",
-    "beforeDevCommand": "bun run dev",
     "frontendDist": "../desktop-shell"
   },
   "app": {

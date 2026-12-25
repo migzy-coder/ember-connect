@@ -1,379 +1,136 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ember Notch</title>
-    <style>
-      * { box-sizing: border-box; margin: 0; padding: 0; }
-      html, body {
-        width: 100%;
-        height: 100%;
-        background: transparent;
-        font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
-        color: #f6f4ef;
-        overflow: hidden;
-        user-select: none;
-      }
-      .shell {
-        width: 100%;
-        height: 100%;
-        background: #0a0c0c;
-        border: 1px solid rgba(255, 255, 255, 0.12);
-        border-top: none;
-        border-radius: 0 0 20px 20px;
-        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
-        display: flex;
-        flex-direction: column;
-        transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-      }
-      .idle-bar {
-        height: 32px;
-        padding: 0 14px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 8px;
-        font-size: 12px;
-        font-weight: 600;
-        letter-spacing: 0.01em;
-        cursor: pointer;
-        flex-shrink: 0;
-      }
-      .dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 999px;
-        background: #84a98c;
-        flex-shrink: 0;
-      }
-      .dot.alert { background: #e07a5f; box-shadow: 0 0 8px #e07a5f; }
-      .panel {
-        display: none;
-        flex: 1;
-        flex-direction: column;
-        padding: 6px 14px 12px;
-        gap: 8px;
-        overflow: hidden;
-      }
-      .shell.expanded .panel { display: flex; }
-      .shell.expanded .idle-bar { justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); }
-      .tabs { display: flex; gap: 6px; }
-      .tab {
-        border: 0;
-        border-radius: 999px;
-        padding: 4px 11px;
-        font-size: 11px;
-        font-weight: 600;
-        background: rgba(255,255,255,0.08);
-        color: rgba(246,244,239,0.72);
-        cursor: pointer;
-      }
-      .tab.active { background: #84a98c; color: #111514; }
-      .open-btn {
-        border: 0;
-        border-radius: 999px;
-        padding: 3px 10px;
-        font-size: 11px;
-        font-weight: 600;
-        background: rgba(255,255,255,0.12);
-        color: #f6f4ef;
-        cursor: pointer;
-      }
-      .quick-add {
-        display: flex;
-        gap: 6px;
-      }
-      .quick-add input {
-        flex: 1;
-        height: 30px;
-        border-radius: 10px;
-        border: 1px solid rgba(255,255,255,0.14);
-        background: rgba(255,255,255,0.06);
-        color: #f6f4ef;
-        padding: 0 10px;
-        font-size: 12px;
-        outline: none;
-      }
-      .quick-add button {
-        height: 30px;
-        border: 0;
-        border-radius: 10px;
-        padding: 0 12px;
-        font-size: 11px;
-        font-weight: 600;
-        background: #84a98c;
-        color: #111514;
-        cursor: pointer;
-      }
-      .list {
-        flex: 1;
-        overflow-y: auto;
-        display: flex;
-        flex-direction: column;
-        gap: 5px;
-      }
-      .row {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        background: rgba(255,255,255,0.05);
-        border-radius: 10px;
-        padding: 6px 9px;
-        font-size: 12px;
-      }
-      .row-title {
-        flex: 1;
-        min-width: 0;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-      .row-sub {
-        font-size: 10px;
-        color: rgba(246,244,239,0.58);
-      }
-      .mini-btn {
-        border: 0;
-        border-radius: 8px;
-        padding: 3px 7px;
-        font-size: 10px;
-        font-weight: 600;
-        background: rgba(255,255,255,0.12);
-        color: #f6f4ef;
-        cursor: pointer;
-      }
-      .mini-btn.done { background: rgba(132,169,140,0.25); color: #a7d7b2; }
-      .tray-drop {
-        flex: 1;
-        border: 1px dashed rgba(255,255,255,0.22);
-        border-radius: 12px;
-        padding: 10px;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        overflow-y: auto;
-        font-size: 11px;
-        color: rgba(246,244,239,0.7);
-      }
-      .tray-drop.over { border-color: #84a98c; background: rgba(132,169,140,0.1); }
-      .tray-item {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        background: rgba(255,255,255,0.08);
-        border-radius: 8px;
-        padding: 5px 8px;
-        color: #f6f4ef;
-        cursor: grab;
-      }
-    </style>
-  </head>
-  <body>
-    <div id="shell" class="shell">
-      <div class="idle-bar" id="idleBar">
-        <div style="display:flex;align-items:center;gap:7px;min-width:0;">
-          <span id="dot" class="dot"></span>
-          <span id="pillTitle" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Ember</span>
-        </div>
-        <button id="openAppBtn" class="open-btn" style="display:none;">Open</button>
-      </div>
-      <div class="panel">
-        <div class="tabs">
-          <button class="tab active" id="tabCatches">Catches</button>
-          <button class="tab" id="tabTray">Tray</button>
-        </div>
-        <div id="viewCatches" style="display:flex;flex:1;flex-direction:column;gap:7px;overflow:hidden;">
-          <form class="quick-add" id="quickForm">
-            <input id="quickInput" placeholder="Quick catch…" autocomplete="off" />
-            <button type="submit">Add</button>
-          </form>
-          <div id="nextReminder" class="row-sub" style="display:none;"></div>
-          <div class="list" id="catchesList"></div>
-        </div>
-        <div id="viewTray" style="display:none;flex:1;flex-direction:column;gap:6px;overflow:hidden;">
-          <div id="trayDrop" class="tray-drop">
-            <div id="trayHint">Drag files here to hold them, or drag out.</div>
-            <div id="trayList" style="display:flex;flex-direction:column;gap:4px;"></div>
-          </div>
-        </div>
-      </div>
-    </div>
+<head>
+<meta charset="utf-8">
+<title>Ember Notch</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:transparent;font:13px "Segoe UI",sans-serif;color:#f4f1ea;user-select:none}
+main{height:100%;background:#0b0b0b;border-radius:0 0 22px 22px;padding:0 14px}
+header{height:34px;display:flex;justify-content:space-between;align-items:center}
+b{color:#ff8a4c}
+nav{display:flex;gap:6px;margin-bottom:8px}
+button{background:#222;color:inherit;border:0;border-radius:99px;padding:4px 11px;font:inherit;font-size:12px;cursor:pointer}
+button.on{background:#ff8a4c;color:#1a0d05}
+#list{height:190px;overflow:auto}
+.row{display:flex;gap:6px;align-items:center;background:#181818;border-radius:12px;padding:6px 10px;margin-bottom:6px}
+.row span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#list img{display:block;width:100%;max-height:110px;object-fit:contain;border-radius:12px;margin-bottom:6px}
+#list .row img{width:44px;height:44px;object-fit:cover;border-radius:8px;margin:0;cursor:pointer;flex:none}
+#list .row img.big{width:100%;height:auto;max-height:150px;object-fit:contain}
+.row:has(img.big){flex-wrap:wrap}
+p{color:#999;text-align:center;padding:24px}
+body:not(.open) nav,body:not(.open) #list{display:none}
+</style>
+</head>
+<body>
+<main>
+<header><span><b>●</b> Ember</span><span id="count"></span></header>
+<nav id="tabs"></nav>
+<div id="list"></div>
+</main>
+<audio id="chime" src="ember-chime.wav" preload="auto"></audio>
+<script>
+const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+const $ = (id) => document.getElementById(id);
+let tab = "Catches", data, seq = 0, seen = "", timer;
+let media = {}, voice;
+let catches = [], catchesSeq = 0, big = "", player = new Audio(), playing = "";
+player.onended = () => { playing = ""; draw(); };
 
-    <script>
-      const invoke = window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke;
-      const emit = (event, payload) => invoke ? invoke("plugin:event|emit", { event, payload }).catch(() => {}) : Promise.resolve();
-      const shell = document.getElementById("shell");
-      const dot = document.getElementById("dot");
-      const pillTitle = document.getElementById("pillTitle");
-      const openAppBtn = document.getElementById("openAppBtn");
-      const catchesList = document.getElementById("catchesList");
-      const nextReminderEl = document.getElementById("nextReminder");
-      const quickInput = document.getElementById("quickInput");
-      const trayDrop = document.getElementById("trayDrop");
-      const trayList = document.getElementById("trayList");
-      const trayHint = document.getElementById("trayHint");
+const expand = (v) => { clearTimeout(timer); invoke("notch_expand", { expanded: v }); };
+const collapseIn = (ms) => { clearTimeout(timer); timer = setTimeout(() => expand(false), ms); };
+addEventListener("resize", () => document.body.classList.toggle("open", innerHeight > 60));
+document.documentElement.onmouseenter = () => expand(true);
+document.documentElement.onmouseleave = () => collapseIn(700);
 
-      let expanded = false;
-      let collapseTimer = null;
-      let state = { title: "Ember", alert: false, notes: [], nextReminder: null };
-      let trayFiles = [];
-      try { trayFiles = JSON.parse(localStorage.getItem("ember.notch-tray.v1") || "[]"); } catch {}
+const act = async (action, index = 0) => { await invoke("notch_action", { action, index }); refresh(true); };
+function button(label, onclick, on) {
+  const el = document.createElement("button");
+  el.textContent = label; el.onclick = onclick; if (on) el.className = "on";
+  return el;
+}
+function row(text, ...buttons) {
+  const el = document.createElement("div"), span = document.createElement("span");
+  el.className = "row"; span.textContent = text; span.title = text;
+  el.append(span, ...buttons); $("list").append(el);
+}
+function empty(text) {
+  const el = document.createElement("p"); el.textContent = text; $("list").append(el);
+}
 
-      function setExpanded(next) {
-        if (expanded === next) return;
-        expanded = next;
-        shell.classList.toggle("expanded", next);
-        openAppBtn.style.display = next ? "inline-block" : "none";
-        emit("ember:notch-resize", { expanded: next });
-        if (!next) {
-          emit("ember:notch-focus", { focus: false });
-          quickInput.blur();
-        }
+function draw() {
+  $("tabs").replaceChildren(
+    ...["Catches", "Files", "Clipboard"].map((t) => button(t, () => { tab = t; draw(); }, t === tab)),
+    button("Open Ember", () => act("open-main")),
+  );
+  $("list").replaceChildren();
+  $("count").textContent = data.files.length ? data.files.length + " files" : "";
+  if (tab === "Catches") {
+    if (data.alert_items.length) data.alert_items.forEach((t) => row(t));
+    else if (!catches.length) empty("No catches yet");
+    if (media.photo) {
+      const img = document.createElement("img");
+      img.src = media.photo; img.alt = "Photo catch"; $("list").append(img);
+    }
+    if (voice) row("Voice note", button(voice.paused ? "Play" : "Pause", () => {
+      voice.paused ? voice.play() : voice.pause(); draw();
+    }));
+    catches.forEach((c) => {
+      const buttons = c.audio ? [button(playing === c.id ? "Pause" : "Play", () => {
+        if (playing === c.id) { player.pause(); playing = ""; }
+        else { player.src = c.audio; player.play(); playing = c.id; }
+        draw();
+      })] : [];
+      row(c.title, ...buttons);
+      if (c.photo) {
+        const img = document.createElement("img");
+        img.src = c.photo; img.alt = c.title;
+        if (big === c.id) img.className = "big";
+        img.onclick = () => { big = big === c.id ? "" : c.id; draw(); };
+        $("list").lastChild.prepend(img);
       }
+    });
+  } else if (tab === "Files") {
+    data.files.forEach((path, i) =>
+      row(path.split(/[\\/]/).pop(), button("Show folder", () => act("reveal", i)), button("✕", () => act("remove", i))));
+    if (!data.files.length) empty("Drop files here");
+  } else {
+    const bar = document.createElement("nav");
+    bar.append(
+      button(data.watching ? "Pause capture" : "Turn on capture", () => act("watch"), data.watching),
+      button("Clear", () => act("clear")),
+    );
+    $("list").append(bar);
+    data.clips.forEach((t, i) => row(t, button("Copy", () => act("copy", i))));
+    if (!data.clips.length) empty(data.watching ? "Copy some text" : "Off. When on, anything you copy shows here, passwords included.");
+  }
+}
 
-      function render() {
-        pillTitle.textContent = state.title || (state.notes.length ? `Ember · ${state.notes.length}` : "Ember");
-        dot.classList.toggle("alert", Boolean(state.alert));
-        if (state.nextReminder) {
-          nextReminderEl.style.display = "block";
-          nextReminderEl.textContent = "Next: " + state.nextReminder.title + " · " + new Date(state.nextReminder.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        } else {
-          nextReminderEl.style.display = "none";
-        }
-        catchesList.innerHTML = "";
-        const items = Array.isArray(state.notes) ? state.notes.slice(0, 5) : [];
-        if (!items.length) {
-          const empty = document.createElement("div");
-          empty.className = "row-sub";
-          empty.textContent = "No active catches yet.";
-          catchesList.appendChild(empty);
-        }
-        for (const n of items) {
-          const row = document.createElement("div");
-          row.className = "row";
-          const title = document.createElement("span");
-          title.className = "row-title";
-          title.textContent = n.title || "Untitled";
-          row.appendChild(title);
-
-          if (n.hasReminder) {
-            const snooze = document.createElement("button");
-            snooze.className = "mini-btn";
-            snooze.textContent = "Snooze";
-            snooze.onclick = () => emit("ember:notch-action", { kind: "snooze", id: n.id });
-            row.appendChild(snooze);
-          }
-
-          const done = document.createElement("button");
-          done.className = "mini-btn done";
-          done.textContent = "Done";
-          done.onclick = () => emit("ember:notch-action", { kind: "done", id: n.id });
-          row.appendChild(done);
-          catchesList.appendChild(row);
-        }
-        renderTray();
-      }
-
-      function renderTray() {
-        trayList.innerHTML = "";
-        trayHint.style.display = trayFiles.length ? "none" : "block";
-        trayFiles.forEach((f, idx) => {
-          const item = document.createElement("div");
-          item.className = "tray-item";
-          item.draggable = true;
-          item.ondragstart = (e) => {
-            if (f.dataUrl) e.dataTransfer.setData("DownloadURL", `${f.type || "application/octet-stream"}:${f.name}:${f.dataUrl}`);
-          };
-          const name = document.createElement("span");
-          name.className = "row-title";
-          name.textContent = f.name;
-          const dl = document.createElement("a");
-          dl.href = f.dataUrl;
-          dl.download = f.name;
-          dl.className = "mini-btn";
-          dl.textContent = "Save";
-          dl.style.textDecoration = "none";
-          const rm = document.createElement("button");
-          rm.className = "mini-btn";
-          rm.textContent = "×";
-          rm.onclick = () => {
-            trayFiles.splice(idx, 1);
-            try { localStorage.setItem("ember.notch-tray.v1", JSON.stringify(trayFiles)); } catch {}
-            renderTray();
-          };
-          item.append(name, dl, rm);
-          trayList.appendChild(item);
-        });
-      }
-
-      shell.addEventListener("mouseenter", () => {
-        if (collapseTimer) { clearTimeout(collapseTimer); collapseTimer = null; }
-        setExpanded(true);
-      });
-      shell.addEventListener("mouseleave", () => {
-        if (document.activeElement === quickInput) return;
-        collapseTimer = setTimeout(() => setExpanded(false), 450);
-      });
-
-      quickInput.addEventListener("mousedown", () => emit("ember:notch-focus", { focus: true }));
-      quickInput.addEventListener("blur", () => {
-        emit("ember:notch-focus", { focus: false });
-        collapseTimer = setTimeout(() => { if (!shell.matches(":hover")) setExpanded(false); }, 450);
-      });
-
-      document.getElementById("quickForm").onsubmit = (e) => {
-        e.preventDefault();
-        const text = quickInput.value.trim();
-        if (!text) return;
-        quickInput.value = "";
-        emit("ember:notch-action", { kind: "create", text });
-      };
-
-      openAppBtn.onclick = () => emit("ember:open-main", {});
-
-      document.getElementById("tabCatches").onclick = () => {
-        document.getElementById("tabCatches").classList.add("active");
-        document.getElementById("tabTray").classList.remove("active");
-        document.getElementById("viewCatches").style.display = "flex";
-        document.getElementById("viewTray").style.display = "none";
-      };
-      document.getElementById("tabTray").onclick = () => {
-        document.getElementById("tabTray").classList.add("active");
-        document.getElementById("tabCatches").classList.remove("active");
-        document.getElementById("viewTray").style.display = "flex";
-        document.getElementById("viewCatches").style.display = "none";
-      };
-
-      trayDrop.ondragover = (e) => { e.preventDefault(); trayDrop.classList.add("over"); };
-      trayDrop.ondragleave = () => trayDrop.classList.remove("over");
-      trayDrop.ondrop = (e) => {
-        e.preventDefault();
-        trayDrop.classList.remove("over");
-        for (const file of Array.from(e.dataTransfer.files || [])) {
-          if (file.size > 2_000_000) continue;
-          const r = new FileReader();
-          r.onload = () => {
-            trayFiles.unshift({ name: file.name, type: file.type, dataUrl: String(r.result) });
-            trayFiles = trayFiles.slice(0, 8);
-            try { localStorage.setItem("ember.notch-tray.v1", JSON.stringify(trayFiles)); } catch {}
-            renderTray();
-          };
-          r.readAsDataURL(file);
-        }
-      };
-
-      window.addEventListener("ember:notch-update", (e) => {
-        if (e.detail) { state = { ...state, ...e.detail }; render(); }
-      });
-      window.addEventListener("ember:notch-auto-expand", (e) => {
-        if (e.detail) { state = { ...state, ...e.detail }; render(); }
-        setExpanded(true);
-        if (collapseTimer) clearTimeout(collapseTimer);
-        collapseTimer = setTimeout(() => { if (!shell.matches(":hover") && document.activeElement !== quickInput) setExpanded(false); }, 8000);
-      });
-
-      render();
-    </script>
-  </body>
+async function refresh(force) {
+  const next = await invoke("notch_state");
+  const json = JSON.stringify(next);
+  if (!force && json === seen) return;
+  const newFile = data && next.files[0] !== data.files[0];
+  data = next; seen = json;
+  if (next.catches_seq !== catchesSeq) {
+    catchesSeq = next.catches_seq;
+    catches = (await invoke("notch_catches")) || [];
+  }
+  if (next.alert_seq > seq) {
+    seq = next.alert_seq;
+    media = await invoke("notch_media");
+    voice?.pause();
+    voice = media.audio ? new Audio(media.audio) : undefined;
+    if (voice) voice.onended = draw;
+    tab = "Catches"; expand(true); collapseIn(8000);
+    // The daily digest is not urgent, so it stays silent. Native Rust chime plays for reminders.
+    if (!next.alert_title.startsWith("Ember · ")) { /* handled by native ember:play-chime */ }
+  } else if (newFile) { tab = "Files"; expand(true); collapseIn(4000); }
+  draw();
+}
+refresh(true);
+setInterval(() => refresh(false), 700);
+</script>
+</body>
 </html>

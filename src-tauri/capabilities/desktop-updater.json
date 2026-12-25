@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "desktop-updater",
-  "description": "Allow Ember's hosted site and notch window to access native update, notification, event, and relaunch commands.",
-  "windows": ["main", "notch"],
+  "description": "Allow Ember's hosted site to access native update, notification, and relaunch commands (never notch_*).",
+  "windows": ["main"],
   "remote": {
     "urls": ["https://desktop.ember.miguelyango.com"]
   },

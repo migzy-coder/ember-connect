@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "notch-local",
+  "description": "Allow only the local notch window to access core and notch commands.",
+  "windows": ["notch"],
+  "permissions": ["core:default"]
+}

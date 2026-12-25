@@ -272,7 +272,7 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
           if (savedCursor && result.changes.length) {
             const incoming = result.changes.filter((n) => !prevIds.has(n.id));
             if (incoming.length) {
-              pushNotchUpdate(`New from phone: ${incoming[0]!.title || "Catch"}`, false);
+              pushNotchUpdate(`New from phone: ${incoming[0]!.title || "Catch"}`, false, incoming[0]!.id);
               playAttentionChime();
             }
           }
