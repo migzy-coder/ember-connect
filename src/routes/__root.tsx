@@ -19,8 +19,8 @@ import { StateAnimation } from "@/components/ember/StateAnimation";
 import { applyTheme, getThemePref, themeBootScript } from "@/lib/theme";
 
 import appCss from "../styles.css?url";
-import { startReminderRuntime } from "@/lib/reminder-runtime";
-import { clearGuestNotes, getGuestNotesCount, mergeSyncedNotes, migrateGuestNotesToCurrentScope, setNotesAccountScope } from "@/lib/notes-store";
+import { pushNotchUpdate, startReminderRuntime } from "@/lib/reminder-runtime";
+import { clearGuestNotes, getGuestNotesCount, mergeSyncedNotes, migrateGuestNotesToCurrentScope, notesService, setNotesAccountScope } from "@/lib/notes-store";
 import { createHttpSyncProvider, getSyncCursor, setSyncAccountScope, setSyncCursor, syncQueue, useSyncError } from "@/lib/sync-queue";
 import { getLocalDevice, syncDevices, workspaceService } from "@/lib/platform/workspace";
 import { ensurePushSubscription, setPushContext } from "@/lib/push-client";
@@ -265,11 +265,18 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
         try {
           await syncQueue.flush();
           const savedCursor = getSyncCursor();
+          const prevIds = new Set(notesService.list().map((n) => n.id));
           const result = await provider.pull(savedCursor);
           if (disposed) return;
           mergeSyncedNotes(result.changes, result.deletedIds ?? []);
+          if (savedCursor && result.changes.length) {
+            const incoming = result.changes.filter((n) => !prevIds.has(n.id));
+            if (incoming.length) {
+              pushNotchUpdate(`New from phone: ${incoming[0]!.title || "Catch"}`, false);
+            }
+          }
           if (!savedCursor && !result.changes.length) {
-            for (const note of (await import("@/lib/notes-store")).notesService.list()) syncQueue.enqueueUpsert(note);
+            for (const note of notesService.list()) syncQueue.enqueueUpsert(note);
             await syncQueue.flush();
           }
           if (result.cursor) setSyncCursor(result.cursor);

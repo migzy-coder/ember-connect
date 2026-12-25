@@ -11,6 +11,7 @@ import { setThemePref, useThemePref, type ThemePref } from '@/lib/theme';
 import { useWorkspace, workspaceService } from '@/lib/platform/workspace';
 import { useLocale } from '@/lib/locale';
 import { checkForAppUpdate } from '@/lib/app-updater';
+import { updateDesktopPrefs, useDesktopPrefs } from '@/lib/desktop-prefs';
 
 export const Route = createFileRoute('/profile')({ head: () => pageHead('Your profile', 'Your account, Ember appearance and preferences.'), component: Profile });
 
@@ -57,6 +58,8 @@ function ProfilePage({ accountName, email, accountLoading = false, signedIn = fa
   const [saving, setSaving] = useState(false);
   const [updateMessage, setUpdateMessage] = useState('');
   const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const desktopPrefs = useDesktopPrefs();
+  const isTauriDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   const entries = [
     { to: '/download', title: fr ? 'Télécharger Ember' : 'Get Ember apps', subtitle: fr ? 'Windows (.exe) et mobile' : 'Windows (.exe) & mobile install', icon: Download },
     { to: '/plans', title: fr ? 'Offres' : 'Plans', subtitle: fr ? 'Toutes les fonctions sont gratuites pendant les retours' : 'All features free during feedback', icon: Sparkles },
@@ -98,6 +101,29 @@ function ProfilePage({ accountName, email, accountLoading = false, signedIn = fa
       )}
     </section>
     <section className="py-6"><h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Palette className="size-4 text-sage" /> {fr ? 'Apparence' : 'Appearance'}</h2><Segmented<ThemePref> label={fr ? 'Apparence' : 'Appearance'} value={theme} onChange={setThemePref} options={[{ id: 'light', label: fr ? 'Clair' : 'Light' }, { id: 'dark', label: 'Sombre' }, { id: 'system', label: fr ? 'Automatique' : 'Automatic' }]} /></section>
+    {isTauriDesktop && (
+      <section className="space-y-3 border-t border-border py-5">
+        <h2 className="text-sm font-semibold">{fr ? 'Bureau Windows' : 'Windows Desktop'}</h2>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>{fr ? 'Afficher le Notch flottant' : 'Floating top notch'}</span>
+          <input
+            type="checkbox"
+            checked={desktopPrefs.notchEnabled}
+            onChange={(e) => updateDesktopPrefs({ notchEnabled: e.target.checked })}
+            className="size-5 accent-primary"
+          />
+        </label>
+        <label className="flex items-center justify-between gap-3 text-sm">
+          <span>{fr ? 'Démarrer avec Windows' : 'Start with Windows'}</span>
+          <input
+            type="checkbox"
+            checked={desktopPrefs.autostartEnabled}
+            onChange={(e) => updateDesktopPrefs({ autostartEnabled: e.target.checked })}
+            className="size-5 accent-primary"
+          />
+        </label>
+      </section>
+    )}
     <section className="border-b border-border py-5"><label htmlFor="ember-language" className="mb-2 block text-sm font-semibold">{fr ? 'Langue' : 'Language'}</label><select id="ember-language" value={locale} onChange={e => setLocale(e.target.value as 'en' | 'fr')} className="h-12 w-full rounded-xl border border-border bg-card px-3"><option value="fr">Français</option><option value="en">English</option></select><p className="mt-2 text-xs text-muted-foreground">{fr ? 'Détectée depuis la langue de votre téléphone. Vous pouvez la modifier ici.' : 'Detected from your phone language. You can change it here.'}</p></section>
     <div className="border-t border-border">{entries.map(entry => <Link key={entry.to} to={entry.to} className="flex items-center gap-4 border-b border-border py-4"><entry.icon className="size-5 shrink-0 text-sage" strokeWidth={1.6} /><div className="min-w-0 flex-1"><p className="font-medium">{entry.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{entry.subtitle}</p></div><ChevronRight className="size-4 text-muted-foreground" /></Link>)}</div>
     <div className="mt-6 grid grid-cols-2 gap-x-4 gap-y-2 text-xs text-muted-foreground"><a href="/legal/privacy" className="underline underline-offset-4">{fr ? 'Confidentialité' : 'Privacy'}</a><a href="/legal/terms" className="underline underline-offset-4">{fr ? 'Conditions' : 'Terms'}</a><a href="/legal/cookies" className="underline underline-offset-4">{fr ? 'Cookies' : 'Cookies'}</a><a href="/legal/notice" className="underline underline-offset-4">{fr ? 'Mentions légales' : 'Legal notice'}</a></div>
