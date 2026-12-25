@@ -8,7 +8,8 @@ import { LargeTitle, Screen } from "@/components/ember/Screen";
 import { TypeDot } from "@/components/ember/TypeDot";
 import { pageHead } from "@/components/ember/meta";
 import { useLocale } from "@/lib/locale";
-import { notesService, useNotes, type Note, type NoteType, type ReminderRecurrence } from "@/lib/notes-store";
+import { hydrateNoteMedia, notesService, useNotes, type Note, type NoteType, type ReminderRecurrence } from "@/lib/notes-store";
+import { useMediaUrl } from "@/lib/media-store";
 import { getLocalDevice, useCatchDevices } from "@/lib/platform/workspace";
 import type { AiChatAction } from "@/lib/server/ai-chat";
 
@@ -46,6 +47,7 @@ function AiPage() {
   const listRef = useRef<HTMLDivElement>(null);
 
   const selectedNote: Note | undefined = notes.find((n) => n.id === selectedId);
+  const selectedPhotoUrl = useMediaUrl(selectedNote?.photoDataUrl);
   const auth = import.meta.env["VITE_CLERK_PUBLISHABLE_KEY"] ? useAuth() : null;
 
   useEffect(() => {
@@ -139,6 +141,7 @@ function AiPage() {
 
     try {
       const token = auth ? await auth.getToken().catch(() => null) : null;
+      const hydratedNote = selectedNote ? await hydrateNoteMedia(selectedNote) : null;
       const response = await fetch("/api/ai/chat", {
         method: "POST",
         headers: {
@@ -147,7 +150,7 @@ function AiPage() {
         },
         body: JSON.stringify({
           messages: nextHistory.map((m) => ({ role: m.role, text: m.text })),
-          note: selectedNote ?? null,
+          note: hydratedNote,
           nowIso: new Date().toISOString(),
           devices: devices.map((d) => ({ id: d.id, name: d.name, kind: d.kind })),
         }),
@@ -236,8 +239,8 @@ function AiPage() {
                 </p>
               )}
             </div>
-            {selectedNote.photoDataUrl && (
-              <img src={selectedNote.photoDataUrl} alt="" className="size-10 rounded-lg object-cover" />
+            {selectedPhotoUrl && (
+              <img src={selectedPhotoUrl} alt="" className="size-10 rounded-lg object-cover" />
             )}
           </Link>
         )}

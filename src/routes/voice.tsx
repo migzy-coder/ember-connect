@@ -8,6 +8,7 @@ import { Pressable } from "@/components/ember/Pressable";
 import { Waveform } from "@/components/ember/Waveform";
 import { pageHead } from "@/components/ember/meta";
 import { loadDraft, saveDraft } from "@/lib/draft";
+import { putMedia, useMediaUrl } from "@/lib/media-store";
 import { spring } from "@/lib/motion";
 import { notesService } from "@/lib/notes-store";
 import { createWebRecorder, haptic, type AudioRecorder } from "@/lib/platform";
@@ -25,6 +26,7 @@ function Voice() {
   const [state, setState] = useState<State>("idle");
   const [seconds, setSeconds] = useState(0);
   const [audio, setAudio] = useState<string | null>(null);
+  const audioUrl = useMediaUrl(audio);
   const [error, setError] = useState("");
   const canTranscribe = useFeature("voice-transcription");
   const recorder = useRef<AudioRecorder | null>(null);
@@ -50,9 +52,9 @@ function Voice() {
       const blob = await recorder.current?.stop();
       if (!blob || !blob.size) throw new Error("Empty recording");
       const url = await new Promise<string>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
-      setAudio(url); setState("ready"); haptic("success");
-      // Keep audio with any existing written draft if the user leaves before saving.
-      try { saveDraft({ ...loadDraft(), audio: url }); } catch { setError("Storage is full. Keep this recording open until you save it."); }
+      const ref = await putMedia("draft:audio", url);
+      setAudio(ref); setState("ready"); haptic("success");
+      try { saveDraft({ ...loadDraft(), audio: ref }); } catch { setError("Storage is full. Keep this recording open until you save it."); }
     } catch { setState("error"); setError("The recording couldn’t be prepared. Please try again."); }
   };
   const close = async () => {
@@ -89,10 +91,10 @@ function Voice() {
             <Pressable aria-label="Stop recording" onClick={() => void stop()} className="grid size-20 place-items-center rounded-full bg-primary text-primary-foreground"><Square className="size-6" fill="currentColor" /></Pressable>
           </> : <motion.div layout transition={spring.gentle}><Pressable aria-label={state === "ready" ? "Save recording" : "Start recording"} disabled={busy} onClick={state === "ready" ? save : () => void start()} className="grid size-22 place-items-center rounded-full bg-primary text-primary-foreground shadow-float">{state === "ready" || state === "saved" ? <Check className="size-8" /> : <Mic className="size-8" strokeWidth={1.7} />}</Pressable></motion.div>}
         </div>
-        {state === "ready" && <div className="voice-playback mt-7 w-full"><audio aria-label="Listen to recording" controls src={audio ?? ""} className="w-full" />{canTranscribe ? <Pressable onClick={transcribe} className="mt-3 w-full rounded-lg bg-secondary py-3 text-sm">Dictate reminder text</Pressable> : <div className="mt-3"><UpgradePrompt feature="voice-transcription" compact /></div>}<Pressable onClick={() => void navigate({ to: "/capture" })} className="mt-4 w-full py-2 text-sm text-muted-foreground">Add a written thought</Pressable></div>}
+        {state === "ready" && <div className="voice-playback mt-7 w-full"><audio aria-label="Listen to recording" controls src={audioUrl ?? ""} className="w-full" />{canTranscribe ? <Pressable onClick={transcribe} className="mt-3 w-full rounded-lg bg-secondary py-3 text-sm">Dictate reminder text</Pressable> : <div className="mt-3"><UpgradePrompt feature="voice-transcription" compact /></div>}<Pressable onClick={() => void navigate({ to: "/capture" })} className="mt-4 w-full py-2 text-sm text-muted-foreground">Add a written thought</Pressable></div>}
         {error && <p role="alert" className="mt-6 text-center text-sm text-bug">{error}</p>}
       </div>
-      <p className="mx-auto mb-5 max-w-xs text-center text-xs leading-relaxed text-muted-foreground">{state === "ready" ? "Audio stays on this device. Transcription uses your browser’s speech recognition." : "Your words have a place here."}</p>
+      <p className="mx-auto mb-5 max-w-xs text-center text-xs leading-relaxed text-muted-foreground">{state === "ready" ? "Saved in on-device storage and synced privately to your Ember account when signed in." : "Your words have a place here."}</p>
     </Screen>
   );
 }

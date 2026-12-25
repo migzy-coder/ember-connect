@@ -125,7 +125,7 @@ export async function handleSync(request: Request, env: ServerEnv): Promise<Resp
     nextRev += 1;
     const noteWithStamp: Note = { ...change.note, updatedAt: change.note.updatedAt ?? stamp, rev: nextRev };
     const encoded = JSON.stringify(noteWithStamp);
-    if (encoded.length > 300_000) {
+    if (encoded.length > 2_500_000) {
       nextRev -= 1;
       rejected.push({ id: change.id, reason: "too_large" });
       continue;

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { localStorageAdapter } from "./platform/storage";
-import { applySyncedRevisions, mergeSyncedNotes, type Note } from "./notes-store";
+import { applySyncedRevisions, hydrateNoteMedia, mergeSyncedNotes, type Note } from "./notes-store";
 import type { SyncChange, SyncProvider, SyncPushResult } from "./integrations/contracts";
 
 const BATCH_SIZE = 50;
@@ -113,7 +113,10 @@ export const syncQueue = {
     }
 
     for (let i = 0; i < pending.length; i += BATCH_SIZE) {
-      const batch = pending.slice(i, i + BATCH_SIZE);
+      const rawBatch = pending.slice(i, i + BATCH_SIZE);
+      const batch = await Promise.all(
+        rawBatch.map(async (c) => (c.kind === "upsert" && c.note ? { ...c, note: await hydrateNoteMedia(c.note) } : c)),
+      );
       const res = (await transport.push(batch)) as SyncPushResult | undefined;
       const acceptedSet = new Set(res?.acceptedIds ?? batch.map((c) => c.id));
       const conflictNotes: Note[] = [];
@@ -127,7 +130,7 @@ export const syncQueue = {
             if (rej.serverNote) conflictNotes.push(rej.serverNote);
             if (rej.deleted) conflictDeletes.push(rej.id);
           } else if (rej.reason === "too_large") {
-            rejectedMessage = "A catch is over the 300 KB sync limit and stayed on this device.";
+            rejectedMessage = "A catch is over the 2.5 MB sync limit and stayed on this device.";
           } else {
             rejectedMessage = "Some changes could not be synced.";
           }

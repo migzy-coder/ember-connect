@@ -11,6 +11,7 @@ import { TypeDot } from "@/components/ember/TypeDot";
 import { typeLabel } from "@/components/ember/NoteBadges";
 import { pageHead } from "@/components/ember/meta";
 import { formatWhen, notesService, useNotes, type NoteStatus, type NoteType } from "@/lib/notes-store";
+import { useMediaUrl } from "@/lib/media-store";
 import { useFeature } from "@/lib/entitlements";
 import { UpgradePrompt } from "@/components/ember/UpgradePrompt";
 
@@ -23,6 +24,9 @@ const statuses: { id: NoteStatus; label: string }[] = [{ id: "active", label: "I
 function NoteDetail() {
   const { id } = Route.useParams();
   const note = useNotes().find((n) => n.id === id);
+  const photoUrl = useMediaUrl(note?.photoDataUrl);
+  const audioUrl = useMediaUrl(note?.audioDataUrl);
+  const attachmentUrl = useMediaUrl(note?.attachment?.dataUrl);
   const [sheet, setSheet] = useState<"options" | "ai" | "delete" | "reminder" | null>(null);
   const [thinking, setThinking] = useState(false);
   const [prompts, setPrompts] = useState<string[]>([]);
@@ -60,9 +64,9 @@ function NoteDetail() {
       <p className="mt-5 flex items-center gap-2 text-xs text-muted-foreground"><TypeDot type={note.type} />{typeLabel[note.type]}<span>· {formatWhen(note.createdAt)}</span></p>
       <textarea aria-label="Note title" value={note.title} onChange={(e) => update({ title: e.target.value })} rows={3} className="mt-5 w-full resize-none bg-transparent text-[30px] font-semibold leading-tight text-foreground outline-none" />
       <textarea aria-label="Note body" value={note.body} onChange={(e) => update({ body: e.target.value })} placeholder="Let the thought grow…" className="mt-2 min-h-56 flex-1 resize-none bg-transparent text-lg leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/50" />
-      {note.photoDataUrl && <img src={note.photoDataUrl} alt={note.title} className="my-4 max-h-96 w-full rounded-lg object-contain" />}
-      {note.attachment && <a href={note.attachment.dataUrl} download={note.attachment.name} className="my-4 flex items-center gap-3 rounded-xl border border-border bg-card p-4"><Bell className="size-5 shrink-0 text-sage" /><span className="min-w-0 flex-1 truncate text-sm font-medium">{note.attachment.name}</span><span className="text-xs text-muted-foreground">Download</span></a>}
-      {note.audioDataUrl && <audio aria-label="Voice recording" controls src={note.audioDataUrl} className="my-4 w-full" />}
+      {photoUrl && <img src={photoUrl} alt={note.title} className="my-4 max-h-96 w-full rounded-lg object-contain" />}
+      {note.attachment && <a href={attachmentUrl ?? note.attachment.dataUrl} download={note.attachment.name} className="my-4 flex items-center gap-3 rounded-xl border border-border bg-card p-4"><Bell className="size-5 shrink-0 text-sage" /><span className="min-w-0 flex-1 truncate text-sm font-medium">{note.attachment.name}</span><span className="text-xs text-muted-foreground">Download</span></a>}
+      {audioUrl && <audio aria-label="Voice recording" controls src={audioUrl} className="my-4 w-full" />}
       {note.reminder && <Pressable onClick={() => setSheet("reminder")} className="my-3 flex items-center gap-2 text-left text-sm text-muted-foreground"><Bell className="size-4 text-other" /><span>{new Date(note.reminder.at).toLocaleString()} · {note.reminder.device}</span></Pressable>}
       {note.status === "completed" && note.completionNote && <p className="rounded-lg bg-secondary p-3 text-sm">Completed: {note.completionNote}</p>}
       {error && <p role="alert" className="my-3 text-sm text-bug">{error}</p>}

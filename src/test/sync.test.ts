@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   clearGuestNotes,
   getGuestNotesCount,
+  hydrateNoteMedia,
   mergeSyncedNotes,
   migrateGuestNotesToCurrentScope,
   notesService,
+  offloadNoteToIdb,
   setNotesAccountScope,
 } from "@/lib/notes-store";
 import { getSyncCursor, setSyncAccountScope, setSyncCursor, syncQueue } from "@/lib/sync-queue";
@@ -122,7 +124,7 @@ describe("Phase 1 sync engine", () => {
     const ok = await syncQueue.flush();
     expect(ok).toBe(false);
     expect(syncQueue.list().map((c) => c.id)).toEqual([huge.id]);
-    expect(syncQueue.getLastError()).toContain("300 KB");
+    expect(syncQueue.getLastError()).toContain("2.5 MB");
   });
 
   it("applies serverNote on conflict rejection and handles deletedIds", () => {
@@ -154,5 +156,32 @@ describe("Phase 1 sync engine", () => {
       mergeSyncedNotes([], [local.id]);
       expect(notesService.get(local.id)).toBeUndefined();
     });
+  });
+
+  it("offloads 1-minute voice audio out of localStorage and hydrates it on sync", async () => {
+    setNotesAccountScope("user_media");
+    setSyncAccountScope("user_media");
+
+    const bigAudio = `data:audio/webm;base64,${"A".repeat(600_000)}`;
+    const note = notesService.create({ title: "1 min voice", body: "", type: "idea", audioDataUrl: bigAudio });
+    const offloaded = await offloadNoteToIdb(note);
+    expect(offloaded.audioDataUrl?.startsWith("idb://")).toBe(true);
+
+    const hydrated = await hydrateNoteMedia(offloaded);
+    expect(hydrated.audioDataUrl).toBe(bigAudio);
+
+    let pushedAudio: string | undefined;
+    const provider: SyncProvider = {
+      async push(changes) {
+        pushedAudio = changes[0]?.note?.audioDataUrl;
+        return { acceptedIds: changes.map((c) => c.id), rejected: [], cursor: "1" };
+      },
+      async pull() {
+        return { changes: [], deletedIds: [], cursor: "1" };
+      },
+    };
+    syncQueue.setTransport(provider);
+    await syncQueue.flush();
+    expect(pushedAudio).toBe(bigAudio);
   });
 });

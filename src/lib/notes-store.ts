@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { deleteMedia, isMediaRef, putMedia, getMedia } from "./media-store";
 import { localStorageAdapter } from "./platform/storage";
 import { syncQueue } from "./sync-queue";
 
@@ -61,15 +62,68 @@ export function setNotesAccountScope(userId: string | null) {
   listeners.forEach((listener) => listener());
 }
 
+/** Move inline media dataUrls out of localStorage into IndexedDB without re-queuing. */
+export async function offloadNoteToIdb(note: Note): Promise<Note> {
+  let changed = false;
+  const next: Note = { ...note };
+  if (next.audioDataUrl && !isMediaRef(next.audioDataUrl)) {
+    next.audioDataUrl = await putMedia(`note:${note.id}:audio`, next.audioDataUrl);
+    changed = true;
+  }
+  if (next.photoDataUrl && !isMediaRef(next.photoDataUrl)) {
+    next.photoDataUrl = await putMedia(`note:${note.id}:photo`, next.photoDataUrl);
+    changed = true;
+  }
+  if (next.attachment?.dataUrl && !isMediaRef(next.attachment.dataUrl)) {
+    next.attachment = {
+      ...next.attachment,
+      dataUrl: await putMedia(`note:${note.id}:att`, next.attachment.dataUrl),
+    };
+    changed = true;
+  }
+  if (changed) {
+    const current = load();
+    if (current.some((n) => n.id === note.id)) {
+      save(current.map((n) => (n.id === note.id ? next : n)));
+    }
+  }
+  return next;
+}
+
+/** Resolve IndexedDB media references back to dataUrls for cloud sync or AI vision. */
+export async function hydrateNoteMedia(note: Note): Promise<Note> {
+  const next: Note = { ...note };
+  if (isMediaRef(next.audioDataUrl)) {
+    const resolved = await getMedia(next.audioDataUrl);
+    if (resolved) next.audioDataUrl = resolved;
+  }
+  if (isMediaRef(next.photoDataUrl)) {
+    const resolved = await getMedia(next.photoDataUrl);
+    if (resolved) next.photoDataUrl = resolved;
+  }
+  if (next.attachment && isMediaRef(next.attachment.dataUrl)) {
+    const resolved = await getMedia(next.attachment.dataUrl);
+    if (resolved) next.attachment = { ...next.attachment, dataUrl: resolved };
+  }
+  return next;
+}
+
 /** Merge notes downloaded for the active signed-in account without re-queuing them. */
 export function mergeSyncedNotes(remote: Note[], deletedIds: string[] = []) {
   const current = load();
   const byId = new Map(current.map((note) => [note.id, note]));
-  for (const id of deletedIds) byId.delete(id);
+  for (const id of deletedIds) {
+    byId.delete(id);
+    void deleteMedia(`note:${id}:audio`);
+    void deleteMedia(`note:${id}:photo`);
+    void deleteMedia(`note:${id}:att`);
+  }
+  const toOffload: Note[] = [];
   for (const note of remote) {
     const local = byId.get(note.id);
     if (!local) {
       byId.set(note.id, note);
+      toOffload.push(note);
       continue;
     }
     const remoteRev = note.rev ?? 0;
@@ -78,9 +132,11 @@ export function mergeSyncedNotes(remote: Note[], deletedIds: string[] = []) {
     const localTime = Date.parse(local.updatedAt ?? local.createdAt);
     if (remoteRev > localRev || (remoteRev === localRev && remoteTime >= localTime)) {
       byId.set(note.id, note);
+      toOffload.push(note);
     }
   }
   save([...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+  for (const n of toOffload) void offloadNoteToIdb(n);
 }
 
 /** Update local notes with server-assigned revisions without re-queuing them. */
@@ -188,6 +244,7 @@ function create(input: NewNote): Note {
   };
   save([note, ...load()]);
   queueUpsert(note);
+  void offloadNoteToIdb(note);
   return note;
 }
 
@@ -197,6 +254,7 @@ function update(id: string, patch: Partial<Omit<Note, "id">>) {
   const changed = { ...current, ...patch, updatedAt: new Date().toISOString() };
   save(load().map((note) => note.id === id ? changed : note));
   queueUpsert(changed);
+  void offloadNoteToIdb(changed);
 }
 
 export const localNotesService: NotesService = {
@@ -229,7 +287,13 @@ export const localNotesService: NotesService = {
     }
     return completed;
   },
-  remove: (id) => { save(load().filter((n) => n.id !== id)); try { syncQueue.enqueueDelete(id); } catch { /* Preserve local removal when offline storage is full. */ } },
+  remove: (id) => {
+    save(load().filter((n) => n.id !== id));
+    void deleteMedia(`note:${id}:audio`);
+    void deleteMedia(`note:${id}:photo`);
+    void deleteMedia(`note:${id}:att`);
+    try { syncQueue.enqueueDelete(id); } catch { /* Preserve local removal when offline storage is full. */ }
+  },
   subscribe: (cb) => {
     listeners.add(cb);
     return () => listeners.delete(cb);
