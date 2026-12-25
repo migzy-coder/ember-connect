@@ -20,8 +20,8 @@ import { applyTheme, getThemePref, themeBootScript } from "@/lib/theme";
 
 import appCss from "../styles.css?url";
 import { startReminderRuntime } from "@/lib/reminder-runtime";
-import { mergeSyncedNotes, setNotesAccountScope } from "@/lib/notes-store";
-import { createHttpSyncProvider, syncQueue } from "@/lib/sync-queue";
+import { clearGuestNotes, getGuestNotesCount, mergeSyncedNotes, migrateGuestNotesToCurrentScope, setNotesAccountScope } from "@/lib/notes-store";
+import { createHttpSyncProvider, getSyncCursor, setSyncAccountScope, setSyncCursor, syncQueue, useSyncError } from "@/lib/sync-queue";
 import { getLocalDevice, syncDevices, workspaceService } from "@/lib/platform/workspace";
 import { ensurePushSubscription, setPushContext } from "@/lib/push-client";
 import { checkForNativeDesktopUpdate } from "@/lib/app-updater";
@@ -222,12 +222,17 @@ function RootComponent() {
 function NotesAccountScope({ children }: { children: ReactNode }) {
   const { isLoaded, userId, getToken } = useAuth();
   const [ready, setReady] = useState(() => typeof navigator !== "undefined" && !navigator.onLine);
+  const [guestCount, setGuestCount] = useState(0);
+  const syncError = useSyncError();
 
   useEffect(() => {
     if (isLoaded) return;
     try {
       const cachedScope = localStorage.getItem("ember.last-user-id.v1");
-      if (cachedScope) setNotesAccountScope(cachedScope);
+      if (cachedScope) {
+        setNotesAccountScope(cachedScope);
+        setSyncAccountScope(cachedScope);
+      }
     } catch { /* ignore */ }
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       setReady(true);
@@ -244,40 +249,66 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
       else localStorage.removeItem("ember.last-user-id.v1");
     } catch { /* ignore */ }
     setNotesAccountScope(userId ?? null);
+    setSyncAccountScope(userId ?? null);
     if (userId) {
+      setGuestCount(getGuestNotesCount());
       const localDevice = getLocalDevice();
       setPushContext(getToken, localDevice.id);
       const provider = createHttpSyncProvider(getToken);
       syncQueue.setTransport(provider);
       let disposed = false;
-      let cursor: string | undefined;
-      let initialDone = false;
+      let ws: WebSocket | null = null;
+      let wsReconnectTimer: number | undefined;
 
       const synchronize = async () => {
         if (disposed || (typeof navigator !== "undefined" && !navigator.onLine)) return;
         try {
           await syncQueue.flush();
-          const result = await provider.pull(initialDone ? cursor : undefined);
+          const savedCursor = getSyncCursor();
+          const result = await provider.pull(savedCursor);
           if (disposed) return;
           mergeSyncedNotes(result.changes, result.deletedIds ?? []);
-          if (!initialDone && !result.changes.length) {
+          if (!savedCursor && !result.changes.length) {
             for (const note of (await import("@/lib/notes-store")).notesService.list()) syncQueue.enqueueUpsert(note);
             await syncQueue.flush();
           }
-          if (result.cursor) cursor = result.cursor;
-          initialDone = true;
+          if (result.cursor) setSyncCursor(result.cursor);
         } catch (error) {
           console.warn("Ember catch sync deferred", error);
+        }
+      };
+
+      const connectWs = async () => {
+        if (disposed || (typeof navigator !== "undefined" && !navigator.onLine)) return;
+        try {
+          const token = await getToken();
+          if (!token || disposed) return;
+          const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+          ws = new WebSocket(`${proto}//${window.location.host}/api/sync/ws?token=${encodeURIComponent(token)}`);
+          ws.onmessage = (event) => {
+            if (typeof event.data === "string" && event.data.includes('"sync"')) {
+              void synchronize();
+            }
+          };
+          ws.onclose = () => {
+            ws = null;
+            if (!disposed) {
+              wsReconnectTimer = window.setTimeout(() => void connectWs(), 15_000);
+            }
+          };
+        } catch {
+          /* Polling fallback handles sync when WebSocket is unavailable. */
         }
       };
 
       void syncDevices(getToken);
       void ensurePushSubscription(getToken, localDevice.id);
       void synchronize();
+      void connectWs();
 
       const interval = window.setInterval(() => {
         if (document.visibilityState === "visible") void synchronize();
-      }, 5_000);
+      }, 15_000);
       const backgroundInterval = window.setInterval(() => {
         if (document.visibilityState !== "visible") void synchronize();
       }, 30_000);
@@ -285,6 +316,7 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
         if (document.visibilityState === "visible") {
           void synchronize();
           void syncDevices(getToken);
+          if (!ws) void connectWs();
         }
       };
       const onSwMessage = (event: MessageEvent<{ type?: string }>) => {
@@ -297,6 +329,8 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
       setReady(true);
       return () => {
         disposed = true;
+        if (wsReconnectTimer) window.clearTimeout(wsReconnectTimer);
+        ws?.close();
         window.clearInterval(interval);
         window.clearInterval(backgroundInterval);
         window.removeEventListener("online", synchronize);
@@ -305,6 +339,7 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
         if ("serviceWorker" in navigator) navigator.serviceWorker.removeEventListener("message", onSwMessage);
       };
     } else {
+      setGuestCount(0);
       setPushContext(null, null);
       syncQueue.setTransport(null);
       workspaceService.clearSyncedDevices();
@@ -313,5 +348,43 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
     return undefined;
   }, [isLoaded, userId, getToken]);
   if (!ready) return <main role="status" className="flex min-h-dvh flex-col items-center justify-center gap-2 text-sm text-muted-foreground"><StateAnimation kind="loading" className="h-28 w-28" /><span>Opening Ember…</span></main>;
-  return children;
+  return (
+    <>
+      {guestCount > 0 && (
+        <div role="status" className="fixed inset-x-0 top-2 z-50 mx-auto flex max-w-md items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs shadow-lg">
+          <span className="min-w-0 flex-1">Move {guestCount} local note{guestCount > 1 ? "s" : ""} into your account?</span>
+          <button
+            type="button"
+            onClick={() => {
+              migrateGuestNotesToCurrentScope();
+              setGuestCount(0);
+              void syncQueue.flush().catch(() => {});
+            }}
+            className="rounded-lg bg-primary px-2.5 py-1 font-semibold text-primary-foreground"
+          >
+            Move
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              clearGuestNotes();
+              setGuestCount(0);
+            }}
+            className="rounded-lg border border-border px-2 py-1 text-muted-foreground"
+          >
+            Keep separate
+          </button>
+        </div>
+      )}
+      {syncError && (
+        <div role="alert" className="fixed inset-x-0 bottom-20 z-50 mx-auto flex max-w-md items-center gap-2 rounded-xl border border-bug/40 bg-card px-3 py-2 text-xs text-bug shadow-lg">
+          <span className="min-w-0 flex-1">{syncError}</span>
+          <button type="button" onClick={() => syncQueue.clearError()} className="underline">
+            Dismiss
+          </button>
+        </div>
+      )}
+      {children}
+    </>
+  );
 }

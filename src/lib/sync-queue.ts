@@ -1,17 +1,39 @@
 import { useSyncExternalStore } from "react";
 import { localStorageAdapter } from "./platform/storage";
-import type { Note } from "./notes-store";
-import type { SyncChange, SyncProvider } from "./integrations/contracts";
+import { applySyncedRevisions, mergeSyncedNotes, type Note } from "./notes-store";
+import type { SyncChange, SyncProvider, SyncPushResult } from "./integrations/contracts";
 
-const KEY = "ember.sync-outbox.v1";
+const BATCH_SIZE = 50;
+let accountScope = "guest";
 const listeners = new Set<() => void>();
 let transport: SyncProvider | null = null;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let lastError = "";
+
+function outboxKey() {
+  return `ember.sync-outbox.v1.${accountScope}`;
+}
+
+function cursorKey() {
+  return `ember.sync-cursor.v1.${accountScope}`;
+}
+
+function notify() {
+  listeners.forEach((listener) => listener());
+}
 
 function read(): SyncChange[] {
-  try { return JSON.parse(localStorageAdapter.get(KEY) ?? "[]") as SyncChange[]; } catch { return []; }
+  try {
+    return JSON.parse(localStorageAdapter.get(outboxKey()) ?? "[]") as SyncChange[];
+  } catch {
+    return [];
+  }
 }
-function write(changes: SyncChange[]) { localStorageAdapter.set(KEY, JSON.stringify(changes)); listeners.forEach((listener) => listener()); }
+
+function write(changes: SyncChange[]) {
+  localStorageAdapter.set(outboxKey(), JSON.stringify(changes));
+  notify();
+}
 
 function scheduleFlush() {
   if (!transport || typeof window === "undefined") return;
@@ -22,18 +44,50 @@ function scheduleFlush() {
   }, 250);
 }
 
+export function setSyncAccountScope(userId: string | null) {
+  const next = userId ? `user.${userId}` : "guest";
+  if (next === accountScope) return;
+  accountScope = next;
+  lastError = "";
+  notify();
+}
+
+export function getSyncCursor(): string | undefined {
+  return localStorageAdapter.get(cursorKey()) ?? undefined;
+}
+
+export function setSyncCursor(cursor: string | undefined) {
+  if (!cursor) return;
+  localStorageAdapter.set(cursorKey(), cursor);
+}
+
 export const syncQueue = {
   list: read,
-  subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); },
+  subscribe(listener: () => void) {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
   enqueueUpsert(note: Note) {
-    const changes = read();
-    changes.push({ id: note.id, kind: "upsert", note, changedAt: note.updatedAt ?? new Date().toISOString() });
+    const changes = read().filter((c) => c.id !== note.id);
+    changes.push({
+      id: note.id,
+      kind: "upsert",
+      note,
+      changedAt: note.updatedAt ?? new Date().toISOString(),
+      ...(typeof note.rev === "number" ? { baseRev: note.rev } : {}),
+    });
     write(changes);
     scheduleFlush();
   },
   enqueueDelete(id: string) {
-    const changes = read();
-    changes.push({ id, kind: "delete", changedAt: new Date().toISOString() });
+    const existing = read().find((c) => c.id === id);
+    const changes = read().filter((c) => c.id !== id);
+    changes.push({
+      id,
+      kind: "delete",
+      changedAt: new Date().toISOString(),
+      ...(typeof existing?.baseRev === "number" ? { baseRev: existing.baseRev } : {}),
+    });
     write(changes);
     scheduleFlush();
   },
@@ -41,13 +95,66 @@ export const syncQueue = {
     transport = provider;
     if (provider) scheduleFlush();
   },
+  getLastError: () => lastError,
+  clearError() {
+    if (!lastError) return;
+    lastError = "";
+    notify();
+  },
   async flush() {
     if (!transport || (typeof navigator !== "undefined" && !navigator.onLine)) return false;
     const pending = read();
-    if (!pending.length) return true;
-    await transport.push(pending);
-    write(read().filter((change) => !pending.some((sent) => sent.id === change.id && sent.changedAt === change.changedAt)));
-    return true;
+    if (!pending.length) {
+      if (lastError) {
+        lastError = "";
+        notify();
+      }
+      return true;
+    }
+
+    for (let i = 0; i < pending.length; i += BATCH_SIZE) {
+      const batch = pending.slice(i, i + BATCH_SIZE);
+      const res = (await transport.push(batch)) as SyncPushResult | undefined;
+      const acceptedSet = new Set(res?.acceptedIds ?? batch.map((c) => c.id));
+      const conflictNotes: Note[] = [];
+      const conflictDeletes: string[] = [];
+      let rejectedMessage = "";
+
+      if (res?.rejected?.length) {
+        for (const rej of res.rejected) {
+          if (rej.reason === "conflict") {
+            acceptedSet.add(rej.id);
+            if (rej.serverNote) conflictNotes.push(rej.serverNote);
+            if (rej.deleted) conflictDeletes.push(rej.id);
+          } else if (rej.reason === "too_large") {
+            rejectedMessage = "A catch is over the 300 KB sync limit and stayed on this device.";
+          } else {
+            rejectedMessage = "Some changes could not be synced.";
+          }
+        }
+      }
+
+      if (res?.revisions) applySyncedRevisions(res.revisions);
+      if (conflictNotes.length || conflictDeletes.length) {
+        mergeSyncedNotes(conflictNotes, conflictDeletes);
+      }
+      if (res?.cursor) setSyncCursor(res.cursor);
+
+      const batchMap = new Map(batch.map((c) => [c.id, c.changedAt]));
+      write(
+        read().filter((change) => {
+          const sentAt = batchMap.get(change.id);
+          if (!sentAt) return true;
+          if (!acceptedSet.has(change.id)) return true;
+          return change.changedAt !== sentAt;
+        }),
+      );
+
+      lastError = rejectedMessage;
+      notify();
+    }
+
+    return !lastError;
   },
 };
 
@@ -62,6 +169,7 @@ export function createHttpSyncProvider(getToken: () => Promise<string | null>): 
         body: JSON.stringify({ changes }),
       });
       if (!response.ok) throw new Error("Could not sync catches.");
+      return (await response.json()) as SyncPushResult;
     },
     async pull(cursor) {
       const token = await getToken();
@@ -76,4 +184,8 @@ export function createHttpSyncProvider(getToken: () => Promise<string | null>): 
 
 export function usePendingSyncCount() {
   return useSyncExternalStore(syncQueue.subscribe, () => read().length, () => 0);
+}
+
+export function useSyncError() {
+  return useSyncExternalStore(syncQueue.subscribe, () => lastError, () => "");
 }

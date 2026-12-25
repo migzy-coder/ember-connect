@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { ChevronRight, Download, Palette, Pencil, ShieldCheck, UserRound, Heart, ChartNoAxesCombined, Sparkles } from 'lucide-react';
+import { ChevronRight, Download, LogIn, LogOut, Palette, Pencil, ShieldCheck, UserRound, Heart, ChartNoAxesCombined, Sparkles } from 'lucide-react';
 import { useState } from 'react';
-import { useUser } from '@clerk/tanstack-react-start';
+import { useClerk, useUser } from '@clerk/tanstack-react-start';
 import { LargeTitle, Screen } from '@/components/ember/Screen';
 import { Pressable } from '@/components/ember/Pressable';
 import { Segmented } from '@/components/ember/Segmented';
@@ -19,24 +19,35 @@ function Profile() {
 }
 
 function AccountProfile() {
-  const { isLoaded, user } = useUser();
+  const { isLoaded, isSignedIn, user } = useUser();
+  const { signOut } = useClerk();
   const workspace = useWorkspace();
   const accountName = user?.fullName || workspace.name;
   const email = user?.primaryEmailAddress?.emailAddress || user?.emailAddresses[0]?.emailAddress || '';
   const saveName = async (name: string) => {
     if (!user) throw new Error('Sign in again before changing your account name.');
     const [firstName, ...lastParts] = name.trim().split(/\s+/);
-    await user.update({ firstName, lastName: lastParts.join(' ') });
+    const lastName = lastParts.join(' ');
+    await user.update({ firstName: firstName ?? null, lastName: lastName || null });
   };
-  return <ProfilePage accountName={isLoaded ? accountName : ''} email={isLoaded ? email : ''} accountLoading={!isLoaded} onSaveName={saveName} />;
+  return (
+    <ProfilePage
+      accountName={isLoaded ? accountName : ''}
+      email={isLoaded ? email : ''}
+      accountLoading={!isLoaded}
+      signedIn={Boolean(isLoaded && isSignedIn)}
+      onSignOut={() => void signOut({ redirectUrl: '/auth' })}
+      onSaveName={saveName}
+    />
+  );
 }
 
 function LocalProfile() {
   const workspace = useWorkspace();
-  return <ProfilePage accountName={workspace.name} email="" onSaveName={async (name) => workspaceService.renameProfile(name)} />;
+  return <ProfilePage accountName={workspace.name} email="" signedIn={false} onSaveName={async (name) => workspaceService.renameProfile(name)} />;
 }
 
-function ProfilePage({ accountName, email, accountLoading = false, onSaveName }: { accountName: string; email: string; accountLoading?: boolean; onSaveName: (name: string) => Promise<void> }) {
+function ProfilePage({ accountName, email, accountLoading = false, signedIn = false, onSignOut, onSaveName }: { accountName: string; email: string; accountLoading?: boolean; signedIn?: boolean; onSignOut?: () => void; onSaveName: (name: string) => Promise<void> }) {
   const { locale, setLocale } = useLocale();
   const fr = locale === 'fr';
   const theme = useThemePref();
@@ -69,6 +80,23 @@ function ProfilePage({ accountName, email, accountLoading = false, onSaveName }:
   }
   return <Screen tabs><LargeTitle title={fr ? 'Profil' : 'Profile'} subtitle={fr ? 'Personnalisez Ember' : 'Make Ember yours'} />
     <div className="flex items-center gap-4 border-b border-border pb-6"><div className="grid size-16 shrink-0 place-items-center rounded-full bg-cream text-cream-foreground"><UserRound className="size-7" strokeWidth={1.5} /></div><div className="min-w-0 flex-1"><h2 className="break-words text-xl font-semibold">{accountLoading ? (fr ? 'Chargement du compte…' : 'Loading account…') : accountName || (fr ? 'Votre espace' : 'Your space')}</h2>{email ? <p className="mt-1 truncate text-xs text-muted-foreground">{email}</p> : !accountLoading && <p className="mt-1 text-xs text-muted-foreground">{fr ? 'Aucun e-mail associé à ce profil' : 'No email is connected to this profile'}</p>}</div><Pressable aria-label={fr ? 'Modifier le nom du profil' : 'Edit profile name'} onClick={() => { setName(accountName); setError(''); setOpen(true); }} className="grid size-11 shrink-0 place-items-center rounded-full bg-secondary"><Pencil className="size-4" /></Pressable></div>
+    <section className="flex items-center justify-between gap-3 border-b border-border py-4">
+      <div className="min-w-0">
+        <p className="text-sm font-semibold">{signedIn ? (fr ? 'Compte connecté' : 'Account connected') : (fr ? 'Mode local' : 'Not signed in')}</p>
+        <p className="text-xs text-muted-foreground">{signedIn ? (fr ? 'Synchronisation active entre téléphone et PC' : 'Syncing across phone and PC') : (fr ? 'Connectez-vous pour synchroniser vos appareils' : 'Sign in to sync across devices')}</p>
+      </div>
+      {signedIn && onSignOut ? (
+        <Pressable onClick={onSignOut} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-border px-3 py-2 text-xs font-medium text-foreground">
+          <LogOut className="size-3.5" />
+          {fr ? 'Déconnexion' : 'Log out'}
+        </Pressable>
+      ) : (
+        <Link to="/auth" className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground">
+          <LogIn className="size-3.5" />
+          {fr ? 'Connexion' : 'Log in'}
+        </Link>
+      )}
+    </section>
     <section className="py-6"><h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Palette className="size-4 text-sage" /> {fr ? 'Apparence' : 'Appearance'}</h2><Segmented<ThemePref> label={fr ? 'Apparence' : 'Appearance'} value={theme} onChange={setThemePref} options={[{ id: 'light', label: fr ? 'Clair' : 'Light' }, { id: 'dark', label: 'Sombre' }, { id: 'system', label: fr ? 'Automatique' : 'Automatic' }]} /></section>
     <section className="border-b border-border py-5"><label htmlFor="ember-language" className="mb-2 block text-sm font-semibold">{fr ? 'Langue' : 'Language'}</label><select id="ember-language" value={locale} onChange={e => setLocale(e.target.value as 'en' | 'fr')} className="h-12 w-full rounded-xl border border-border bg-card px-3"><option value="fr">Français</option><option value="en">English</option></select><p className="mt-2 text-xs text-muted-foreground">{fr ? 'Détectée depuis la langue de votre téléphone. Vous pouvez la modifier ici.' : 'Detected from your phone language. You can change it here.'}</p></section>
     <div className="border-t border-border">{entries.map(entry => <Link key={entry.to} to={entry.to} className="flex items-center gap-4 border-b border-border py-4"><entry.icon className="size-5 shrink-0 text-sage" strokeWidth={1.6} /><div className="min-w-0 flex-1"><p className="font-medium">{entry.title}</p><p className="mt-0.5 text-xs text-muted-foreground">{entry.subtitle}</p></div><ChevronRight className="size-4 text-muted-foreground" /></Link>)}</div>

@@ -290,7 +290,7 @@ function AiPage() {
 
         {loading && (
           <div role="status" className="flex items-center gap-2 text-xs text-muted-foreground">
-            <EmberThinking size={24} />
+            <EmberThinking size={20} />
             <span>{fr ? "Ember réfléchit…" : "Ember is thinking…"}</span>
           </div>
         )}

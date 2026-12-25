@@ -9,7 +9,10 @@ import { handleDevices } from "./lib/server/devices";
 import { handlePush } from "./lib/server/push";
 import { runDueReminderPush } from "./lib/server/reminder-cron";
 import { handleSync } from "./lib/server/sync";
-import type { ServerEnv } from "./lib/server/db";
+import { EmberSyncHub } from "./lib/server/sync-hub";
+import { verifyBearerUser, type ServerEnv } from "./lib/server/db";
+
+export { EmberSyncHub };
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -90,6 +93,14 @@ export default {
       if (url.pathname === "/api/ai/chat") return await handleAiChat(request, env as Parameters<typeof handleAiChat>[1]);
       if (url.pathname === "/api/ai/reflection") return await handleAiReflection(request, env as Parameters<typeof handleAiReflection>[1]);
       if (url.pathname === "/api/sync") return await handleSync(request, env as ServerEnv);
+      if (url.pathname === "/api/sync/ws") {
+        const serverEnv = env as ServerEnv;
+        if (!serverEnv.SYNC_HUB) return new Response("WebSocket sync unavailable", { status: 503 });
+        const auth = await verifyBearerUser(request, serverEnv);
+        if ("error" in auth) return auth.error;
+        const stub = serverEnv.SYNC_HUB.get(serverEnv.SYNC_HUB.idFromName(auth.userId));
+        return await stub.fetch(request);
+      }
       if (url.pathname === "/api/devices") return await handleDevices(request, env as ServerEnv);
       if (url.pathname.startsWith("/api/push/")) return await handlePush(request, env as ServerEnv, url.pathname);
       const handler = await getServerEntry();

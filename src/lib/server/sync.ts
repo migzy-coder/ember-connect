@@ -1,6 +1,13 @@
 import type { Note } from "../notes-store";
 import { ensureSchema, jsonResponse, verifyBearerUser, type ServerEnv } from "./db";
 
+export interface SyncRejectedItem {
+  id: string;
+  reason: "invalid" | "too_large" | "conflict";
+  serverNote?: Note;
+  deleted?: boolean;
+}
+
 export async function handleSync(request: Request, env: ServerEnv): Promise<Response> {
   if (request.method !== "GET" && request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
   const auth = await verifyBearerUser(request, env);
@@ -11,39 +18,51 @@ export async function handleSync(request: Request, env: ServerEnv): Promise<Resp
 
   if (request.method === "GET") {
     const url = new URL(request.url);
-    const since = url.searchParams.get("since");
-    const now = new Date().toISOString();
+    const sinceParam = url.searchParams.get("since");
+    const sinceRev = sinceParam !== null ? Number.parseInt(sinceParam, 10) : NaN;
+    const revRow = await db.prepare("SELECT rev FROM ember_user_revs WHERE user_id = ?").bind(userId).first<{ rev: number }>();
+    const currentMaxRev = revRow?.rev ?? 0;
 
-    if (since) {
+    if (sinceParam !== null && Number.isFinite(sinceRev) && sinceRev >= 0) {
       const rows = await db
-        .prepare("SELECT note_id, note_json, deleted, updated_at FROM ember_notes WHERE user_id = ? AND updated_at > ? ORDER BY updated_at ASC LIMIT 500")
-        .bind(userId, since)
-        .all<{ note_id: string; note_json: string; deleted: number; updated_at: string }>();
+        .prepare("SELECT note_id, note_json, deleted, updated_at, rev FROM ember_notes WHERE user_id = ? AND rev > ? ORDER BY rev ASC LIMIT 500")
+        .bind(userId, sinceRev)
+        .all<{ note_id: string; note_json: string; deleted: number; updated_at: string; rev: number }>();
       const changes: Note[] = [];
       const deletedIds: string[] = [];
+      let maxSeen = sinceRev;
       for (const row of rows.results) {
-        if (row.deleted) deletedIds.push(row.note_id);
-        else {
+        if (row.rev > maxSeen) maxSeen = row.rev;
+        if (row.deleted) {
+          deletedIds.push(row.note_id);
+        } else {
           const parsed = JSON.parse(row.note_json) as Note;
-          changes.push({ ...parsed, updatedAt: parsed.updatedAt ?? row.updated_at });
+          changes.push({ ...parsed, updatedAt: parsed.updatedAt ?? row.updated_at, rev: row.rev });
         }
       }
-      return jsonResponse({ changes, deletedIds, cursor: rows.results.at(-1)?.updated_at ?? since ?? now });
+      return jsonResponse({ changes, deletedIds, cursor: String(Math.max(maxSeen, currentMaxRev)) });
     }
 
     const rows = await db
-      .prepare("SELECT note_json, updated_at FROM ember_notes WHERE user_id = ? AND deleted = 0 ORDER BY updated_at DESC LIMIT 500")
+      .prepare("SELECT note_id, note_json, deleted, updated_at, rev FROM ember_notes WHERE user_id = ? ORDER BY rev ASC LIMIT 1000")
       .bind(userId)
-      .all<{ note_json: string; updated_at: string }>();
-    const changes = rows.results.map((row) => {
-      const parsed = JSON.parse(row.note_json) as Note;
-      return { ...parsed, updatedAt: parsed.updatedAt ?? row.updated_at };
-    });
-    const latest = rows.results[0]?.updated_at ?? now;
-    return jsonResponse({ changes, deletedIds: [], cursor: latest });
+      .all<{ note_id: string; note_json: string; deleted: number; updated_at: string; rev: number }>();
+    const changes: Note[] = [];
+    const deletedIds: string[] = [];
+    let maxSeen = currentMaxRev;
+    for (const row of rows.results) {
+      if (row.rev > maxSeen) maxSeen = row.rev;
+      if (row.deleted) {
+        deletedIds.push(row.note_id);
+      } else {
+        const parsed = JSON.parse(row.note_json) as Note;
+        changes.push({ ...parsed, updatedAt: parsed.updatedAt ?? row.updated_at, rev: row.rev });
+      }
+    }
+    return jsonResponse({ changes, deletedIds, cursor: String(maxSeen) });
   }
 
-  let body: { changes?: Array<{ id?: string; kind?: string; note?: Note; changedAt?: string }> };
+  let body: { changes?: Array<{ id?: string; kind?: string; note?: Note; changedAt?: string; baseRev?: number }> };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -51,26 +70,102 @@ export async function handleSync(request: Request, env: ServerEnv): Promise<Resp
   }
   const changes = body.changes;
   if (!Array.isArray(changes) || changes.length > 100) return jsonResponse({ error: "Invalid changes" }, 400);
-  const statements = changes.flatMap((change) => {
-    if (!change.id || (change.kind !== "upsert" && change.kind !== "delete")) return [];
-    const stamp = change.changedAt ?? new Date().toISOString();
-    if (change.kind === "delete") {
-      return [
-        db
-          .prepare("INSERT INTO ember_notes (user_id,note_id,note_json,updated_at,deleted) VALUES (?,?, '{}',?,1) ON CONFLICT(user_id,note_id) DO UPDATE SET updated_at=excluded.updated_at,deleted=1")
-          .bind(userId, change.id, stamp),
-      ];
+
+  const revRow = await db.prepare("SELECT rev FROM ember_user_revs WHERE user_id = ?").bind(userId).first<{ rev: number }>();
+  const maxNoteRow = await db.prepare("SELECT COALESCE(MAX(rev), 0) AS m FROM ember_notes WHERE user_id = ?").bind(userId).first<{ m: number }>();
+  let nextRev = Math.max(revRow?.rev ?? 0, maxNoteRow?.m ?? 0);
+
+  const existingRows = await db
+    .prepare("SELECT note_id, note_json, updated_at, deleted, rev FROM ember_notes WHERE user_id = ?")
+    .bind(userId)
+    .all<{ note_id: string; note_json: string; updated_at: string; deleted: number; rev: number }>();
+  const existingMap = new Map(existingRows.results.map((r) => [r.note_id, r]));
+
+  const acceptedIds: string[] = [];
+  const rejected: SyncRejectedItem[] = [];
+  const revisions: Record<string, number> = {};
+  const statements: ReturnType<typeof db.prepare>[] = [];
+
+  for (const change of changes) {
+    if (!change.id || (change.kind !== "upsert" && change.kind !== "delete")) {
+      rejected.push({ id: change.id ?? "unknown", reason: "invalid" });
+      continue;
     }
-    if (!change.note || change.note.id !== change.id) return [];
-    const noteWithStamp: Note = { ...change.note, updatedAt: change.note.updatedAt ?? stamp };
+    const stamp = change.changedAt ?? new Date().toISOString();
+    const existing = existingMap.get(change.id);
+
+    if (existing && change.baseRev !== undefined && existing.rev > change.baseRev && existing.updated_at > stamp) {
+      rejected.push({
+        id: change.id,
+        reason: "conflict",
+        ...(existing.deleted
+          ? { deleted: true }
+          : { serverNote: { ...(JSON.parse(existing.note_json) as Note), rev: existing.rev } }),
+      });
+      continue;
+    }
+
+    if (change.kind === "delete") {
+      nextRev += 1;
+      statements.push(
+        db
+          .prepare("INSERT INTO ember_notes (user_id,note_id,note_json,updated_at,deleted,rev) VALUES (?,?, '{}',?,1,?) ON CONFLICT(user_id,note_id) DO UPDATE SET updated_at=excluded.updated_at,deleted=1,rev=excluded.rev")
+          .bind(userId, change.id, stamp, nextRev),
+      );
+      acceptedIds.push(change.id);
+      revisions[change.id] = nextRev;
+      continue;
+    }
+
+    if (!change.note || change.note.id !== change.id) {
+      rejected.push({ id: change.id, reason: "invalid" });
+      continue;
+    }
+
+    nextRev += 1;
+    const noteWithStamp: Note = { ...change.note, updatedAt: change.note.updatedAt ?? stamp, rev: nextRev };
     const encoded = JSON.stringify(noteWithStamp);
-    if (encoded.length > 300_000) return [];
-    return [
+    if (encoded.length > 300_000) {
+      nextRev -= 1;
+      rejected.push({ id: change.id, reason: "too_large" });
+      continue;
+    }
+
+    statements.push(
       db
-        .prepare("INSERT INTO ember_notes (user_id,note_id,note_json,updated_at,deleted) VALUES (?,?,?,?,0) ON CONFLICT(user_id,note_id) DO UPDATE SET note_json=excluded.note_json,updated_at=excluded.updated_at,deleted=0")
-        .bind(userId, change.id, encoded, stamp),
-    ];
+        .prepare("INSERT INTO ember_notes (user_id,note_id,note_json,updated_at,deleted,rev) VALUES (?,?,?,?,0,?) ON CONFLICT(user_id,note_id) DO UPDATE SET note_json=excluded.note_json,updated_at=excluded.updated_at,deleted=0,rev=excluded.rev")
+        .bind(userId, change.id, encoded, stamp, nextRev),
+    );
+    acceptedIds.push(change.id);
+    revisions[change.id] = nextRev;
+  }
+
+  if (statements.length) {
+    statements.push(
+      db
+        .prepare("INSERT INTO ember_user_revs (user_id, rev) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET rev = MAX(rev, excluded.rev)")
+        .bind(userId, nextRev),
+    );
+    await db.batch(statements);
+
+    if (env.SYNC_HUB) {
+      try {
+        const stub = env.SYNC_HUB.get(env.SYNC_HUB.idFromName(userId));
+        await stub.fetch("https://sync-hub/notify", {
+          method: "POST",
+          body: JSON.stringify({ type: "sync", rev: nextRev }),
+        });
+      } catch (err) {
+        console.warn("Sync hub broadcast failed", err);
+      }
+    }
+  }
+
+  return jsonResponse({
+    synced: acceptedIds.length,
+    acceptedIds,
+    rejected,
+    revisions,
+    cursor: String(nextRev),
   });
-  if (statements.length) await db.batch(statements);
-  return jsonResponse({ synced: statements.length, cursor: new Date().toISOString() });
 }

@@ -17,6 +17,7 @@ export interface Note {
   status: NoteStatus;
   createdAt: string;
   updatedAt?: string;
+  rev?: number;
   reminder?: { at: string; device: string; deviceId?: string; recurrence?: ReminderRecurrence; location?: ReminderLocation };
   priority?: ReminderPriority;
   tags?: string[];
@@ -67,11 +68,78 @@ export function mergeSyncedNotes(remote: Note[], deletedIds: string[] = []) {
   for (const id of deletedIds) byId.delete(id);
   for (const note of remote) {
     const local = byId.get(note.id);
+    if (!local) {
+      byId.set(note.id, note);
+      continue;
+    }
+    const remoteRev = note.rev ?? 0;
+    const localRev = local.rev ?? 0;
     const remoteTime = Date.parse(note.updatedAt ?? note.createdAt);
-    const localTime = local ? Date.parse(local.updatedAt ?? local.createdAt) : 0;
-    if (!local || remoteTime >= localTime) byId.set(note.id, note);
+    const localTime = Date.parse(local.updatedAt ?? local.createdAt);
+    if (remoteRev > localRev || (remoteRev === localRev && remoteTime >= localTime)) {
+      byId.set(note.id, note);
+    }
   }
   save([...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+}
+
+/** Update local notes with server-assigned revisions without re-queuing them. */
+export function applySyncedRevisions(revisions: Record<string, number>) {
+  const entries = Object.entries(revisions);
+  if (!entries.length) return;
+  const current = load();
+  let changed = false;
+  const next = current.map((note) => {
+    const rev = revisions[note.id];
+    if (typeof rev === "number" && rev > (note.rev ?? 0)) {
+      changed = true;
+      return { ...note, rev };
+    }
+    return note;
+  });
+  if (changed) save(next);
+}
+
+export function getGuestNotesCount(): number {
+  if (accountScope === "guest") return 0;
+  try {
+    const raw = localStorageAdapter.get("ember.notes.v2.guest");
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as Note[];
+    return Array.isArray(parsed) ? parsed.length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function migrateGuestNotesToCurrentScope(): number {
+  if (accountScope === "guest") return 0;
+  try {
+    const raw = localStorageAdapter.get("ember.notes.v2.guest");
+    if (!raw) return 0;
+    const guestNotes = JSON.parse(raw) as Note[];
+    if (!Array.isArray(guestNotes) || !guestNotes.length) return 0;
+    const current = load();
+    const byId = new Map(current.map((n) => [n.id, n]));
+    let moved = 0;
+    for (const n of guestNotes) {
+      if (!byId.has(n.id)) {
+        const stamped = { ...n, updatedAt: n.updatedAt ?? new Date().toISOString() };
+        byId.set(n.id, stamped);
+        queueUpsert(stamped);
+        moved += 1;
+      }
+    }
+    save([...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+    localStorageAdapter.remove("ember.notes.v2.guest");
+    return moved;
+  } catch {
+    return 0;
+  }
+}
+
+export function clearGuestNotes(): void {
+  localStorageAdapter.remove("ember.notes.v2.guest");
 }
 
 function load(): Note[] {
@@ -136,12 +204,21 @@ export const localNotesService: NotesService = {
   get: (id) => load().find((n) => n.id === id),
   create,
   update,
-  clearReminder: (id) => { const note = load().find((n) => n.id === id); if (!note) return; const { reminder, ...rest } = note; void reminder; save(load().map((item) => item.id === id ? rest : item)); queueUpsert(rest); },
+  clearReminder: (id) => {
+    const note = load().find((n) => n.id === id);
+    if (!note) return;
+    const { reminder, ...rest } = note;
+    void reminder;
+    const updated: Note = { ...rest, updatedAt: new Date().toISOString() };
+    save(load().map((item) => (item.id === id ? updated : item)));
+    queueUpsert(updated);
+  },
   snooze: (id, minutes = 10) => { const note = load().find((n) => n.id === id); if (!note?.reminder) return; const at = Date.now() + Math.max(1, minutes) * 60_000; update(id, { reminder: { ...note.reminder, at: new Date(at).toISOString() }, snoozeCount: (note.snoozeCount ?? 0) + 1 }); },
   complete: (id, details = {}) => {
     const note = load().find((item) => item.id === id);
     if (!note) return;
-    const completed = { ...note, ...details, status: "completed" as const, completedAt: new Date().toISOString() };
+    const now = new Date().toISOString();
+    const completed: Note = { ...note, ...details, status: "completed" as const, completedAt: now, updatedAt: now };
     save(load().map((item) => item.id === id ? completed : item));
     queueUpsert(completed);
     const nextAt = nextRecurringAt(note);

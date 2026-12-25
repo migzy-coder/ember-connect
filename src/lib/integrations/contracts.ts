@@ -12,11 +12,19 @@ export interface EmailProvider {
   sendReminder(input: { email: string; reminder: Note }): Promise<void>;
 }
 
+export interface SyncPushResult {
+  synced?: number;
+  acceptedIds?: string[];
+  rejected?: Array<{ id: string; reason: string; serverNote?: Note; deleted?: boolean }>;
+  revisions?: Record<string, number>;
+  cursor?: string;
+}
+
 export interface SyncProvider {
-  push(changes: SyncChange[]): Promise<void>;
+  push(changes: SyncChange[]): Promise<SyncPushResult | void>;
   pull(cursor?: string): Promise<{ changes: Note[]; deletedIds?: string[]; cursor?: string }>;
 }
-export type SyncChange = { id: string; kind: "upsert" | "delete"; note?: Note; changedAt: string };
+export type SyncChange = { id: string; kind: "upsert" | "delete"; note?: Note; changedAt: string; baseRev?: number };
 
 export interface PaymentProvider {
   createCheckout(input: { userId: string; plan: Exclude<Plan, "free">; phone: string; currency: "XAF" }): Promise<{ checkoutUrl: string; reference: string }>;

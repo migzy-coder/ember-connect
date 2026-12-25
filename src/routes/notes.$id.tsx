@@ -35,6 +35,7 @@ function NoteDetail() {
   };
   if (!note) return <Screen><BackHeader title="Note" to="/notes" backLabel="Notes" /><p className="mt-10 text-muted-foreground">This thought isn’t here anymore.</p><Link to="/notes" className="mt-4 underline">Back to your notes</Link></Screen>;
   async function generateReflection() {
+    if (!note) return;
     setThinking(true);
     setAiError("");
     setPrompts([]);

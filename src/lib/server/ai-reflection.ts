@@ -39,7 +39,7 @@ export async function handleAiReflection(request: Request, env: Env): Promise<Re
   const body = typeof input.body === "string" ? input.body.trim().slice(0, 2400) : "";
   if (!title && !body) return json({ error: "Add a little detail to this thought first." }, 400);
 
-  const model = env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  const model = env.GEMINI_MODEL || "gemini-2.5-flash";
   let upstream: Response;
   try {
     upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {

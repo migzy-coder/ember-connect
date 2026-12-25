@@ -3,6 +3,7 @@ import { verifyToken } from "@clerk/backend";
 export interface D1Prepared {
   bind(...values: unknown[]): D1Prepared;
   all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
   run(): Promise<{ meta: { changes: number } }>;
 }
 
@@ -11,10 +12,16 @@ export interface D1DatabaseLike {
   batch(statements: D1Prepared[]): Promise<unknown[]>;
 }
 
+export interface SyncHubNamespace {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(input: Request | string, init?: RequestInit): Promise<Response> };
+}
+
 export type ServerEnv = {
   CLERK_SECRET_KEY?: string;
   CLERK_PUBLISHABLE_KEY?: string;
   EMBER_DB?: D1DatabaseLike;
+  SYNC_HUB?: SyncHubNamespace;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
@@ -31,7 +38,10 @@ export async function verifyBearerUser(request: Request, env: ServerEnv): Promis
   if (origin && origin !== new URL(request.url).origin) {
     return { error: jsonResponse({ error: "Request not allowed" }, 403) };
   }
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
+  const token =
+    request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
+    new URL(request.url).searchParams.get("token") ||
+    "";
   if (!token) {
     return { error: jsonResponse({ error: "Sign in required" }, 401) };
   }
@@ -45,20 +55,24 @@ export async function verifyBearerUser(request: Request, env: ServerEnv): Promis
 
 let schemaReady: Promise<void> | null = null;
 
-/** Ensure all Ember D1 tables exist once per worker isolate. */
+/** Ensure all Ember D1 tables and revision columns exist once per worker isolate. */
 export async function ensureSchema(db: D1DatabaseLike): Promise<void> {
   if (!schemaReady) {
-    schemaReady = db
-      .batch([
+    schemaReady = (async () => {
+      await db.batch([
         db.prepare(`CREATE TABLE IF NOT EXISTS ember_notes (
           user_id TEXT NOT NULL,
           note_id TEXT NOT NULL,
           note_json TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           deleted INTEGER NOT NULL DEFAULT 0,
+          rev INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY (user_id, note_id)
         )`),
-        db.prepare(`CREATE INDEX IF NOT EXISTS idx_ember_notes_user_updated ON ember_notes (user_id, updated_at)`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS ember_user_revs (
+          user_id TEXT PRIMARY KEY,
+          rev INTEGER NOT NULL DEFAULT 0
+        )`),
         db.prepare(`CREATE TABLE IF NOT EXISTS ember_devices (
           user_id TEXT NOT NULL,
           device_id TEXT NOT NULL,
@@ -84,12 +98,17 @@ export async function ensureSchema(db: D1DatabaseLike): Promise<void> {
           sent_at TEXT NOT NULL,
           PRIMARY KEY (user_id, note_id, reminder_at)
         )`),
-      ])
-      .then(() => undefined)
-      .catch((err: unknown) => {
-        schemaReady = null;
-        throw err;
-      });
+      ]);
+      try {
+        await db.prepare("ALTER TABLE ember_notes ADD COLUMN rev INTEGER NOT NULL DEFAULT 0").run();
+      } catch {
+        /* Column already exists on fresh or migrated databases. */
+      }
+      await db.prepare("CREATE INDEX IF NOT EXISTS idx_ember_notes_user_rev ON ember_notes (user_id, rev)").run();
+    })().catch((err: unknown) => {
+      schemaReady = null;
+      throw err;
+    });
   }
   await schemaReady;
 }
