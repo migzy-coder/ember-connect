@@ -27,7 +27,7 @@ function Home() {
   const upcoming = notes
     .filter((note) => note.reminder && note.status !== "completed" && note.status !== "archived")
     .sort((a, b) => (a.reminder?.at ?? "").localeCompare(b.reminder?.at ?? ""))[0];
-  const recent = notes.filter((note) => note.status !== "archived").slice(0, 3);
+  const recent = notes.filter((note) => note.status !== "archived" && note.status !== "completed").slice(0, 3);
 
   return (
     <Screen tabs>
@@ -53,7 +53,7 @@ function Home() {
       </section>}
       {recent.length > 0 && <section className="mt-8">
         <div className="mb-2 flex items-center justify-between"><h2 className="text-lg font-semibold">{fr ? 'Récent' : 'Recent'}</h2><Link to="/notes" className="flex min-h-11 items-center gap-1 text-sm text-muted-foreground">{fr ? 'Toutes les pensées' : 'All catches'} <ChevronRight className="size-4" /></Link></div>
-        <div className="space-y-2"><AnimatePresence initial={false}>{recent.map((note, index) => <motion.div layout key={note.id} {...listItem(index)} exit={{ opacity: 0, height: 0 }}><NoteRow note={note} /></motion.div>)}</AnimatePresence></div>
+        <div className="space-y-2"><AnimatePresence initial={false}>{recent.map((note, index) => <motion.div layout key={note.id} {...listItem(index)} exit={{ opacity: 0, x: 60, height: 0, overflow: "hidden" }} transition={{ duration: 0.24 }}><NoteRow note={note} /></motion.div>)}</AnimatePresence></div>
       </section>}
       {!recent.length && <p className="mt-8 text-center text-sm text-muted-foreground">{fr ? 'Vos pensées apparaîtront ici.' : 'Your catches will appear here.'}</p>}
     </Screen>

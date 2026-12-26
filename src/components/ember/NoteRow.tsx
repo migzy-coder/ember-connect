@@ -22,18 +22,33 @@ export function NoteRow({ note, meta }: { note: Note; meta?: string }) {
     const dx = info.offset.x;
     if (dx > 90) {
       haptic("success");
-      notesService.update(note.id, { status: note.status === "completed" ? "active" : "completed" });
+      const prevStatus = note.status;
+      const nextStatus = prevStatus === "completed" ? "active" : "completed";
+      void animate(x, nextStatus === "completed" ? 360 : 0, { duration: 0.22 }).then(() => {
+        if (nextStatus === "completed") notesService.complete(note.id);
+        else notesService.update(note.id, { status: "active" });
+      });
+      toast(nextStatus === "completed" ? "Marked done" : "Reopened", {
+        action: {
+          label: "Undo",
+          onClick: () => notesService.update(note.id, { status: prevStatus }),
+        },
+      });
+      return;
     } else if (dx < -90) {
       haptic("success");
       const prevStatus = note.status;
       const nextStatus = prevStatus === "archived" ? "active" : "archived";
-      notesService.update(note.id, { status: nextStatus });
+      void animate(x, -360, { duration: 0.22 }).then(() => {
+        notesService.update(note.id, { status: nextStatus });
+      });
       toast(nextStatus === "archived" ? "Archived" : "Restored", {
         action: {
           label: "Undo",
           onClick: () => notesService.update(note.id, { status: prevStatus }),
         },
       });
+      return;
     }
     void animate(x, 0, spring.snappy);
   };

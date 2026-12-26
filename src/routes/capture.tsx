@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useAuth } from "@clerk/tanstack-react-start";
 import { Bell, Camera, Check, Mic, Paperclip, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -30,6 +31,7 @@ export const Route = createFileRoute("/capture")({
 function Capture() {
   const { locale } = useLocale(); const fr = locale === "fr";
   const navigate = useNavigate();
+  const auth = import.meta.env["VITE_CLERK_PUBLISHABLE_KEY"] ? useAuth() : null;
   const photoMode = Route.useSearch().photo;
   const devices = useCatchDevices();
   const file = useRef<HTMLInputElement>(null);
@@ -76,6 +78,11 @@ function Capture() {
     try {
       if (!entry.remindAt || !futureReminder(entry.remindAt)) { setError(fr ? "Choisissez une date de rappel future." : "Choose a reminder time in the future."); return; }
       if (entry.photo && !entry.text.trim()) { setError(fr ? "Ajoutez quelques mots pour vous rappeler le contexte de cette photo." : "Add a few words so you remember what this photo is about."); return; }
+      if (auth && auth.isLoaded && !auth.isSignedIn) {
+        saveDraft(entry);
+        void navigate({ to: "/auth", search: { redirect: "/capture" } });
+        return;
+      }
       const body = entry.text.trim();
       const note = notesService.create({ title: body.split("\n")[0]?.slice(0, 80) || "Voice reminder", body, type: entry.type ?? guessType(body), priority: entry.priority ?? "normal", targetDeviceIds: ["phone"],
         ...(entry.photo ? { photoDataUrl: entry.photo } : {}),
