@@ -1,5 +1,6 @@
 import { createClerkClient, verifyToken } from "@clerk/backend";
 import { jsonResponse } from "./db";
+import { callGeminiGenerateContent } from "./gemini";
 
 type Env = {
   CLERK_SECRET_KEY?: string;
@@ -138,52 +139,42 @@ export async function handleAiChat(request: Request, env: Env): Promise<Response
     return { role: m.role === "assistant" ? "model" : "user", parts };
   });
 
-  const models = [...new Set([env.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"].filter((m): m is string => Boolean(m)))];
-  let upstream: Response | null = null;
-  for (const model of models) {
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        signal: AbortSignal.timeout(25_000),
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: systemText }] },
-          contents,
-          generationConfig: {
-            temperature: 0.6,
-            maxOutputTokens: 1024,
-            responseMimeType: "application/json",
-            responseSchema: {
+  const upstream = await callGeminiGenerateContent(
+    env.GEMINI_API_KEY,
+    env.GEMINI_MODEL,
+    {
+      systemInstruction: { parts: [{ text: systemText }] },
+      contents,
+      generationConfig: {
+        temperature: 0.6,
+        maxOutputTokens: 1024,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          required: ["reply", "action"],
+          properties: {
+            reply: { type: "STRING" },
+            action: {
               type: "OBJECT",
-              required: ["reply", "action"],
+              required: ["kind"],
               properties: {
-                reply: { type: "STRING" },
-                action: {
-                  type: "OBJECT",
-                  required: ["kind"],
-                  properties: {
-                    kind: { type: "STRING", enum: ["none", "update_note", "create_note"] },
-                    title: { type: "STRING" },
-                    body: { type: "STRING" },
-                    type: { type: "STRING", enum: ["idea", "bug", "other"] },
-                    status: { type: "STRING", enum: ["active", "pending", "completed", "archived"] },
-                    reminderAt: { type: "STRING" },
-                    recurrenceFrequency: { type: "STRING", enum: ["daily", "weekly", "monthly", "none"] },
-                    recurrenceInterval: { type: "INTEGER" },
-                    deviceId: { type: "STRING" },
-                  },
-                },
+                kind: { type: "STRING", enum: ["none", "update_note", "create_note"] },
+                title: { type: "STRING" },
+                body: { type: "STRING" },
+                type: { type: "STRING", enum: ["idea", "bug", "other"] },
+                status: { type: "STRING", enum: ["active", "pending", "completed", "archived"] },
+                reminderAt: { type: "STRING" },
+                recurrenceFrequency: { type: "STRING", enum: ["daily", "weekly", "monthly", "none"] },
+                recurrenceInterval: { type: "INTEGER" },
+                deviceId: { type: "STRING" },
               },
             },
           },
-        }),
-      });
-      upstream = res;
-      if (res.ok || (res.status !== 404 && res.status !== 400)) break;
-    } catch (error) {
-      console.error("Gemini chat request failed for", model, error);
-    }
-  }
+        },
+      },
+    },
+    25_000,
+  );
 
   if (!upstream) {
     return jsonResponse({ error: "Ember AI couldn’t connect right now. Try again shortly." }, 503);

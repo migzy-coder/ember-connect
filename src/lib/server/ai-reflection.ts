@@ -1,4 +1,5 @@
 import { createClerkClient, verifyToken } from "@clerk/backend";
+import { callGeminiGenerateContent } from "./gemini";
 
 type Env = {
   CLERK_SECRET_KEY?: string;
@@ -67,33 +68,23 @@ export async function handleAiReflection(request: Request, env: Env): Promise<Re
   const body = typeof input.body === "string" ? input.body.trim().slice(0, 2400) : "";
   if (!title && !body) return json({ error: "Add a little detail to this thought first." }, 400);
 
-  const models = [...new Set([env.GEMINI_MODEL, "gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"].filter((m): m is string => Boolean(m)))];
-  let upstream: Response | null = null;
-  for (const model of models) {
-    try {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        signal: AbortSignal.timeout(20_000),
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: "You help someone reflect on a personal reminder or thought. Return exactly 3 brief, kind, specific, open-ended reflection questions. Do not answer the thought, give advice, or add markdown." }],
-          },
-          contents: [{ role: "user", parts: [{ text: `Title: ${title}\nThought: ${body}` }] }],
-          generationConfig: {
-            temperature: 0.6,
-            maxOutputTokens: 220,
-            responseMimeType: "application/json",
-            responseSchema: { type: "ARRAY", items: { type: "STRING" } },
-          },
-        }),
-      });
-      upstream = res;
-      if (res.ok || (res.status !== 404 && res.status !== 400)) break;
-    } catch (error) {
-      console.error("Gemini request failed for", model, error);
-    }
-  }
+  const upstream = await callGeminiGenerateContent(
+    env.GEMINI_API_KEY,
+    env.GEMINI_MODEL,
+    {
+      systemInstruction: {
+        parts: [{ text: "You help someone reflect on a personal reminder or thought. Return exactly 3 brief, kind, specific, open-ended reflection questions. Do not answer the thought, give advice, or add markdown." }],
+      },
+      contents: [{ role: "user", parts: [{ text: `Title: ${title}\nThought: ${body}` }] }],
+      generationConfig: {
+        temperature: 0.6,
+        maxOutputTokens: 220,
+        responseMimeType: "application/json",
+        responseSchema: { type: "ARRAY", items: { type: "STRING" } },
+      },
+    },
+    20_000,
+  );
 
   if (!upstream) {
     return json({ error: "Ember couldn’t reach the reflection service. Try again shortly." }, 503);
