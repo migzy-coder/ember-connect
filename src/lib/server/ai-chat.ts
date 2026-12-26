@@ -131,13 +131,18 @@ export async function handleAiChat(request: Request, env: Env): Promise<Response
 
   try {
     const parsed = JSON.parse(aiRes.text) as AiChatResult;
-    if (!parsed || typeof parsed.reply !== "string") throw new Error("Invalid AI JSON");
-    return jsonResponse({
-      reply: parsed.reply.trim(),
-      action: parsed.action?.kind ? parsed.action : { kind: "none" },
-    });
-  } catch (error) {
-    console.error("Could not parse AI chat response", error);
-    return jsonResponse({ error: "Ember AI returned an unexpected response. Try again." }, 502);
+    if (parsed && typeof parsed.reply === "string" && parsed.reply.trim()) {
+      return jsonResponse({
+        reply: parsed.reply.trim(),
+        action: parsed.action?.kind ? parsed.action : { kind: "none" },
+      });
+    }
+  } catch {
+    /* Fall back to plain-text reply when the model responds conversationally without JSON. */
   }
+  const plain = aiRes.text.trim();
+  if (plain) {
+    return jsonResponse({ reply: plain, action: { kind: "none" } });
+  }
+  return jsonResponse({ error: "Ember AI returned an unexpected response. Try again." }, 502);
 }

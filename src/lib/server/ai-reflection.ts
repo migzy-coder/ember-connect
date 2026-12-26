@@ -93,10 +93,15 @@ export async function handleAiReflection(request: Request, env: Env): Promise<Re
       .map((item) => item.trim())
       .filter(Boolean)
       .slice(0, 3);
-    if (!prompts.length) throw new Error("Empty question list");
-    return json({ prompts });
-  } catch (error) {
-    console.error("Could not parse AI reflection response", error);
-    return json({ error: "Ember couldn’t format that reflection. Please try again." }, 502);
+    if (prompts.length) return json({ prompts });
+  } catch {
+    /* Fall back to line-split prompts if the model returned plain bullet points. */
   }
+  const fallbackPrompts = aiRes.text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^[-*•\d.)\s]+/, "").trim())
+    .filter(Boolean)
+    .slice(0, 3);
+  if (fallbackPrompts.length) return json({ prompts: fallbackPrompts });
+  return json({ error: "Ember couldn’t format that reflection. Please try again." }, 502);
 }
