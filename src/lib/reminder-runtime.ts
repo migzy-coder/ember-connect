@@ -1,4 +1,4 @@
-import { emitTauriEvent, getDesktopPrefs } from "./desktop-prefs";
+import { emitTauriEvent, getDesktopPrefs, updateDesktopPrefs } from "./desktop-prefs";
 import { focusMode } from "./focus-mode";
 import { getCurrentPlan, hasFeature } from "./entitlements";
 import { guessType, hydrateNoteMedia, notesService } from "./notes-store";
@@ -292,12 +292,21 @@ export function startReminderRuntime() {
   schedule();
   startLocationWatch();
   let stopTauriAction: (() => void) | undefined;
+  let stopTauriToggle: (() => void) | undefined;
+  let onKeyShortcut: ((e: KeyboardEvent) => void) | undefined;
   if ("__TAURI_INTERNALS__" in window) {
     const prefs = getDesktopPrefs();
     emitTauriEvent("ember:set-notch-enabled", { enabled: prefs.notchEnabled });
     emitTauriEvent("ember:set-autostart", { enabled: prefs.autostartEnabled });
     sendNotchCatches();
     setTimeout(showRecentCatchesDigest, 3500);
+    onKeyShortcut = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "n") {
+        e.preventDefault();
+        updateDesktopPrefs({ notchEnabled: !getDesktopPrefs().notchEnabled });
+      }
+    };
+    window.addEventListener("keydown", onKeyShortcut);
     void import("@tauri-apps/api/event").then(({ listen }) =>
       listen<{ kind?: string; id?: string; text?: string }>("ember:notch-action", (event) => {
         const detail = event.payload;
@@ -310,6 +319,15 @@ export function startReminderRuntime() {
         }
       }).then((unlisten) => {
         stopTauriAction = unlisten;
+      }),
+    ).catch(() => {});
+    void import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<{ enabled?: boolean }>("ember:notch-toggled", (event) => {
+        if (typeof event.payload?.enabled === "boolean") {
+          updateDesktopPrefs({ notchEnabled: event.payload.enabled });
+        }
+      }).then((unlisten) => {
+        stopTauriToggle = unlisten;
       }),
     ).catch(() => {});
   }
@@ -327,7 +345,9 @@ export function startReminderRuntime() {
   }, 15_000);
   return () => {
     started = false;
+    if (onKeyShortcut) window.removeEventListener("keydown", onKeyShortcut);
     stopTauriAction?.();
+    stopTauriToggle?.();
     unsubscribe?.();
     unsubscribe = undefined;
     for (const timer of timers.values()) clearTimeout(timer);

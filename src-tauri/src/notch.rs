@@ -350,6 +350,13 @@ pub fn set_enabled(app: &AppHandle, enabled: bool) {
             let _ = w.hide();
         }
     }
+    let _ = app.emit_to("main", "ember:notch-toggled", json!({ "enabled": enabled }));
+}
+
+pub fn toggle_enabled(app: &AppHandle) -> bool {
+    let next = !app.state::<Notch>().1.load(Ordering::Relaxed);
+    set_enabled(app, next);
+    next
 }
 
 pub fn alert(app: &AppHandle, payload: &str) {
@@ -567,6 +574,10 @@ pub fn notch_action(
         "open-main" => {
             drop(data);
             crate::show_main_window(&app);
+        }
+        "hide-notch" => {
+            drop(data);
+            set_enabled(&app, false);
         }
         _ => return Err("Unknown action".into()),
     }

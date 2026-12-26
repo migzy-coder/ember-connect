@@ -215,7 +215,8 @@ function empty(text) {
 function draw() {
   $("tabs").replaceChildren(
     ...["Catches", "Files", "Clipboard"].map((t) => button(t, () => { tab = t; draw(); }, t === tab)),
-    button("Open Ember", () => act("open-main"), false, "open-app"),
+    button("Open", () => act("open-main"), false, "open-app"),
+    button("Hide", () => act("hide-notch")),
   );
   $("quickForm").classList.toggle("show", tab === "Catches");
   $("list").replaceChildren();
@@ -297,6 +298,12 @@ async function refresh(force) {
   } else if (newFile) { tab = "Files"; openNotch(); collapseIn(4000); }
   draw();
 }
+window.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "n") {
+    e.preventDefault();
+    act("hide-notch");
+  }
+});
 refresh(true);
 setInterval(() => refresh(false), 700);
 </script>

@@ -129,8 +129,10 @@ pub fn run() {
             });
 
             let open_item = MenuItem::with_id(app, "open", "Open Ember", true, None::<&str>)?;
+            let toggle_notch_item =
+                MenuItem::with_id(app, "toggle-notch", "Show / Hide Notch (Ctrl+Shift+N)", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit Ember", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
+            let menu = Menu::with_items(app, &[&open_item, &toggle_notch_item, &quit_item])?;
 
             let mut tray_builder = TrayIconBuilder::with_id("ember-tray")
                 .menu(&menu)
@@ -138,6 +140,9 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show_main_window(app),
+                    "toggle-notch" => {
+                        notch::toggle_enabled(app);
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })

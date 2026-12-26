@@ -1,5 +1,6 @@
 import { EmberThinking } from "@/components/ember/EmberThinking";
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useAuth } from "@clerk/tanstack-react-start";
 import { Archive, Bell, Check, Ellipsis, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { BackHeader, Screen } from "@/components/ember/Screen";
@@ -23,6 +24,7 @@ const types: NoteType[] = ["idea", "bug", "other"];
 const statuses: { id: NoteStatus; label: string }[] = [{ id: "active", label: "In progress" }, { id: "pending", label: "For later" }, { id: "completed", label: "Completed" }, { id: "archived", label: "Archived" }];
 function NoteDetail() {
   const { id } = Route.useParams();
+  const auth = import.meta.env["VITE_CLERK_PUBLISHABLE_KEY"] ? useAuth() : null;
   const note = useNotes().find((n) => n.id === id);
   const photoUrl = useMediaUrl(note?.photoDataUrl);
   const audioUrl = useMediaUrl(note?.audioDataUrl);
@@ -44,9 +46,13 @@ function NoteDetail() {
     setAiError("");
     setPrompts([]);
     try {
+      const token = auth ? await auth.getToken().catch(() => null) : null;
       const response = await fetch("/api/ai/reflection", {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({ title: note.title, body: note.body }),
       });
       const result = await response.json() as { prompts?: string[]; error?: string };
