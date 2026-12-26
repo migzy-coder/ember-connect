@@ -76,7 +76,7 @@ export async function handleAiReflection(request: Request, env: Env): Promise<Re
 
   if (!aiRes.ok) {
     return json(
-      { error: aiRes.status === 429 ? "The free AI limit has been reached for now. Try again later." : aiRes.message },
+      { error: aiRes.message },
       aiRes.status === 429 ? 429 : 503,
     );
   }

@@ -168,7 +168,7 @@ export async function generateAiJson(
           "Groq",
           "https://api.groq.com/openai/v1/chat/completions",
           env.GROQ_API_KEY!,
-          env.GROQ_MODEL || "llama-3.3-70b-versatile",
+          env.GROQ_MODEL || "llama-3.1-8b-instant",
           { ...opts, imageDataUrl: null },
         ),
       ),
@@ -193,7 +193,7 @@ export async function generateAiJson(
           "OpenRouter",
           "https://openrouter.ai/api/v1/chat/completions",
           env.OPENROUTER_API_KEY!,
-          env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",
+          env.OPENROUTER_MODEL || "openrouter/free",
           opts,
           { "HTTP-Referer": "https://ember.miguelyango.com", "X-Title": "Ember" },
         ),
@@ -224,6 +224,6 @@ export async function generateAiJson(
   return {
     ok: false,
     status: saw429 ? 429 : 503,
-    message: errors.length ? `AI providers failed (${errors.join(", ")})` : "No AI provider configured.",
+    message: errors.length ? `AI unavailable (${errors.join(" | ")})` : "No AI provider configured.",
   };
 }

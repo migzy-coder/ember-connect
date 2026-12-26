@@ -126,10 +126,7 @@ export async function handleAiChat(request: Request, env: Env): Promise<Response
   });
 
   if (!aiRes.ok) {
-    return jsonResponse(
-      { error: aiRes.status === 429 ? "AI rate limit reached. Try again in a moment." : aiRes.message },
-      aiRes.status === 429 ? 429 : 503,
-    );
+    return jsonResponse({ error: aiRes.message }, aiRes.status === 429 ? 429 : 503);
   }
 
   try {
