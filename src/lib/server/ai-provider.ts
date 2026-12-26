@@ -31,6 +31,32 @@ function extractJson(raw: string): string {
   return objMatch ? objMatch[0] : candidate;
 }
 
+let cachedGroqModel: string | null = null;
+
+async function discoverGroqModel(apiKey: string): Promise<string | null> {
+  if (cachedGroqModel) return cachedGroqModel;
+  try {
+    const res = await fetch("https://api.groq.com/openai/v1/models", {
+      headers: { authorization: `Bearer ${apiKey.trim()}` },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { data?: Array<{ id?: string }> };
+    const ids = (data.data ?? []).map((m) => m.id ?? "").filter(Boolean);
+    const chat = ids.filter((id) => !id.includes("whisper") && !id.includes("guard") && !id.includes("tts") && !id.includes("embed"));
+    const pick =
+      chat.find((id) => id.includes("llama") && id.includes("8b")) ??
+      chat.find((id) => id.includes("llama")) ??
+      chat.find((id) => id.includes("qwen") || id.includes("mixtral") || id.includes("gemma")) ??
+      chat[0] ??
+      null;
+    if (pick) cachedGroqModel = pick;
+    return pick;
+  } catch {
+    return null;
+  }
+}
+
 async function callOpenAiCompatible(
   name: string,
   url: string,
@@ -38,6 +64,7 @@ async function callOpenAiCompatible(
   model: string,
   opts: AiCallOptions,
   extraHeaders: Record<string, string> = {},
+  timeoutMs = 8_000,
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; message: string }> {
   const formattedMessages = [
     { role: "system", content: opts.system },
@@ -62,7 +89,7 @@ async function callOpenAiCompatible(
       authorization: `Bearer ${apiKey.trim()}`,
       ...extraHeaders,
     },
-    signal: AbortSignal.timeout(8_000),
+    signal: AbortSignal.timeout(timeoutMs),
     body: JSON.stringify({
       model,
       messages: formattedMessages,
@@ -163,15 +190,26 @@ export async function generateAiJson(
 
   if (env.GROQ_API_KEY) {
     tasks.push(
-      tryProvider("Groq", () =>
-        callOpenAiCompatible(
+      tryProvider("Groq", async () => {
+        const model = env.GROQ_MODEL || cachedGroqModel || "llama-3.1-8b-instant";
+        const first = await callOpenAiCompatible(
           "Groq",
           "https://api.groq.com/openai/v1/chat/completions",
           env.GROQ_API_KEY!,
-          env.GROQ_MODEL || "llama-3.1-8b-instant",
+          model,
           { ...opts, imageDataUrl: null },
-        ),
-      ),
+        );
+        if (first.ok || first.status !== 404) return first;
+        const discovered = await discoverGroqModel(env.GROQ_API_KEY!);
+        if (!discovered || discovered === model) return first;
+        return callOpenAiCompatible(
+          "Groq",
+          "https://api.groq.com/openai/v1/chat/completions",
+          env.GROQ_API_KEY!,
+          discovered,
+          { ...opts, imageDataUrl: null },
+        );
+      }),
     );
   }
 
@@ -196,6 +234,7 @@ export async function generateAiJson(
           env.OPENROUTER_MODEL || "openrouter/free",
           opts,
           { "HTTP-Referer": "https://ember.miguelyango.com", "X-Title": "Ember" },
+          15_000,
         ),
       ),
     );
