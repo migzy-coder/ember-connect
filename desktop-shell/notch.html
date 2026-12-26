@@ -4,54 +4,187 @@
 <meta charset="utf-8">
 <title>Ember Notch</title>
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-html,body{height:100%;overflow:hidden;background:transparent;font:13px "Segoe UI",sans-serif;color:#f4f1ea;user-select:none}
-main{height:100%;background:#0b0b0b;border-radius:0 0 22px 22px;padding:0 14px;transition:transform .24s cubic-bezier(.22,1,.36,1),opacity .2s ease}
-header{height:34px;display:flex;justify-content:space-between;align-items:center}
-b{color:#ff8a4c}
-nav{display:flex;gap:6px;margin-bottom:8px;opacity:0;transform:translateY(-4px);transition:opacity .2s ease,transform .24s cubic-bezier(.22,1,.36,1)}
-body.open nav,body.open #list,body.open #quickForm{opacity:1;transform:translateY(0)}
-button{background:#222;color:inherit;border:0;border-radius:99px;padding:4px 11px;font:inherit;font-size:12px;cursor:pointer;transition:transform .12s cubic-bezier(.22,1,.36,1),background-color .16s ease,opacity .16s ease}
+:root{
+  --ease:cubic-bezier(.65,.05,.2,1);
+  --bg:#151412;
+  --surface:#1e1d1a;
+  --glass:rgba(255,255,255,.12);
+  --accent:#ff8a4c;
+  --text:#f4f1ea;
+  --muted:rgba(244,241,234,.58);
+}
+*{box-sizing:border-box;margin:0}
+html,body{width:100%;height:100%;overflow:hidden;background:transparent;font:13px "Inter","Segoe UI",system-ui,sans-serif;color:var(--text);user-select:none}
+main{
+  position:relative;
+  margin:0 auto;
+  width:200px;
+  height:34px;
+  background:var(--bg);
+  border:1px solid rgba(255,255,255,.1);
+  border-top:0;
+  border-radius:0 0 18px 18px;
+  overflow:hidden;
+  box-shadow:0 12px 32px rgba(0,0,0,.45);
+  transition:width .55s var(--ease),height .55s var(--ease),border-radius .55s var(--ease);
+}
+body.open main{width:520px;height:296px;border-radius:0 0 26px 26px}
+header{
+  height:34px;
+  padding:0 14px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  cursor:default;
+}
+header.dragging{cursor:grabbing}
+.brand{display:flex;align-items:center;gap:7px;font-weight:600;letter-spacing:-.01em}
+b{color:var(--accent);font-size:11px}
+.hint{font-size:11px;color:var(--muted)}
+.inner{
+  padding:4px 14px 12px;
+  opacity:0;
+  transform:translateY(8px);
+  pointer-events:none;
+  transition:opacity .35s ease,transform .4s var(--ease);
+}
+body.open .inner{
+  opacity:1;
+  transform:none;
+  pointer-events:auto;
+  transition:opacity .45s ease .12s,transform .5s var(--ease) .08s;
+}
+nav{display:flex;gap:4px;margin-bottom:8px;align-items:center}
+button{
+  background:rgba(255,255,255,.08);
+  color:var(--muted);
+  border:0;
+  border-radius:999px;
+  padding:5px 12px;
+  font:inherit;
+  font-size:12px;
+  font-weight:500;
+  cursor:pointer;
+  transition:background .25s ease,color .25s ease,transform .15s var(--ease);
+}
+button:hover{color:var(--text);background:var(--glass)}
 button:active{transform:scale(.95)}
-button.on{background:#ff8a4c;color:#1a0d05}
-#quickForm{display:none;gap:6px;margin-bottom:8px;opacity:0;transform:translateY(-4px);transition:opacity .2s ease,transform .24s cubic-bezier(.22,1,.36,1)}
+button.on{background:var(--accent);color:#1a0d05;font-weight:600}
+button.open-app{margin-left:auto}
+#quickForm{display:none;gap:6px;margin-bottom:8px}
 body.open #quickForm.show{display:flex}
-#quickForm input{flex:1;height:28px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:#161616;color:#f4f1ea;padding:0 10px;font:inherit;font-size:12px;outline:none}
-#list{height:178px;overflow:auto;opacity:0;transform:translateY(-4px);transition:opacity .2s ease,transform .24s cubic-bezier(.22,1,.36,1)}
-.row{display:flex;gap:6px;align-items:center;background:#181818;border-radius:12px;padding:6px 10px;margin-bottom:6px;transition:transform .18s cubic-bezier(.22,1,.36,1),opacity .18s ease}
+#quickForm input{
+  flex:1;
+  height:30px;
+  border-radius:999px;
+  border:1px solid rgba(255,255,255,.12);
+  background:var(--surface);
+  color:var(--text);
+  padding:0 12px;
+  font:inherit;
+  font-size:12px;
+  outline:none;
+  transition:border-color .25s ease;
+}
+#quickForm input:focus{border-color:var(--accent)}
+#list{height:186px;overflow:auto;padding-right:2px}
+.row{
+  display:flex;
+  gap:6px;
+  align-items:center;
+  background:var(--surface);
+  border-radius:14px;
+  padding:7px 10px;
+  margin-bottom:6px;
+  opacity:0;
+  transform:translateY(8px);
+  transition:opacity .32s ease,transform .35s var(--ease),background .2s ease;
+}
+body.open .row{opacity:1;transform:none}
+.row:hover{background:#262521}
 .row span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .row[draggable="true"]{cursor:grab}
 #list img{display:block;width:100%;max-height:105px;object-fit:contain;border-radius:12px;margin-bottom:6px}
 #list .row img{width:40px;height:40px;object-fit:cover;border-radius:8px;margin:0;cursor:pointer;flex:none}
 #list .row img.big{width:100%;height:auto;max-height:140px;object-fit:contain}
 .row:has(img.big){flex-wrap:wrap}
-p{color:#999;text-align:center;padding:24px}
-body:not(.open) nav,body:not(.open) #list,body:not(.open) #quickForm{display:none}
+p{color:var(--muted);text-align:center;padding:24px}
+@media (prefers-reduced-motion:reduce){
+  main,.inner,.row,button{transition-duration:.01s !important;transition-delay:0s !important}
+}
 </style>
 </head>
 <body>
-<main>
-<header><span><b>●</b> Ember</span><span id="count"></span></header>
-<nav id="tabs"></nav>
-<form id="quickForm" class="show"><input id="quickInput" placeholder="Quick catch…" autocomplete="off"><button type="submit" class="on">Add</button></form>
-<div id="list"></div>
+<main id="shell">
+<header id="dragBar" title="Ctrl + drag to move">
+  <span class="brand"><b>●</b> Ember</span>
+  <span id="count" class="hint"></span>
+</header>
+<div class="inner">
+  <nav id="tabs"></nav>
+  <form id="quickForm" class="show"><input id="quickInput" placeholder="Quick catch…" autocomplete="off"><button type="submit" class="on">Add</button></form>
+  <div id="list"></div>
+</div>
 </main>
 <script>
 const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
 const $ = (id) => document.getElementById(id);
-let tab = "Catches", data, seq = 0, seen = "", timer;
+let tab = "Catches", data, seq = 0, seen = "", closeTimer, shrinkTimer;
 let media = {}, voice;
 let catches = [], catchesSeq = 0, big = "", player = new Audio(), playing = "";
+let dragging = false, lastX = 0;
 player.onended = () => { playing = ""; draw(); };
 
-const expand = (v) => { clearTimeout(timer); invoke("notch_expand", { expanded: v }); if (!v) { invoke("notch_focus", { focus: false }); $("quickInput").blur(); } };
-const collapseIn = (ms) => { clearTimeout(timer); timer = setTimeout(() => { if (document.activeElement !== $("quickInput")) expand(false); }, ms); };
-addEventListener("resize", () => document.body.classList.toggle("open", innerHeight > 60));
-document.documentElement.onmouseenter = () => expand(true);
-document.documentElement.onmouseleave = () => collapseIn(700);
+function openNotch() {
+  clearTimeout(closeTimer);
+  clearTimeout(shrinkTimer);
+  invoke("notch_expand", { expanded: true });
+  requestAnimationFrame(() => document.body.classList.add("open"));
+}
+
+function closeNotch() {
+  clearTimeout(closeTimer);
+  clearTimeout(shrinkTimer);
+  invoke("notch_focus", { focus: false });
+  $("quickInput").blur();
+  document.body.classList.remove("open");
+  shrinkTimer = setTimeout(() => invoke("notch_expand", { expanded: false }), 520);
+}
+
+const collapseIn = (ms) => {
+  clearTimeout(closeTimer);
+  closeTimer = setTimeout(() => {
+    if (!dragging && document.activeElement !== $("quickInput")) closeNotch();
+  }, ms);
+};
+
+$("shell").onmouseenter = () => openNotch();
+$("shell").onmouseleave = () => collapseIn(350);
+
+// Ctrl + mouse drag on the notch moves it horizontally so it never covers browser tabs behind it.
+$("dragBar").addEventListener("mousedown", (e) => {
+  if (!e.ctrlKey || e.button !== 0) return;
+  e.preventDefault();
+  dragging = true;
+  lastX = e.screenX;
+  $("dragBar").classList.add("dragging");
+});
+window.addEventListener("mousemove", (e) => {
+  if (!dragging) return;
+  const dx = e.screenX - lastX;
+  if (Math.abs(dx) >= 2) {
+    lastX = e.screenX;
+    invoke("notch_move", { dx, expanded: document.body.classList.contains("open") }).catch(() => {});
+  }
+});
+window.addEventListener("mouseup", () => {
+  if (!dragging) return;
+  dragging = false;
+  $("dragBar").classList.remove("dragging");
+});
 
 $("quickInput").onmousedown = () => invoke("notch_focus", { focus: true });
-$("quickInput").onblur = () => { invoke("notch_focus", { focus: false }); collapseIn(500); };
+$("quickInput").onblur = () => { invoke("notch_focus", { focus: false }); collapseIn(450); };
 $("quickForm").onsubmit = async (e) => {
   e.preventDefault();
   const text = $("quickInput").value.trim();
@@ -61,14 +194,17 @@ $("quickForm").onsubmit = async (e) => {
 };
 
 const act = async (action, index = 0) => { await invoke("notch_action", { action, index }); refresh(true); };
-function button(label, onclick, on) {
+function button(label, onclick, on, extraClass = "") {
   const el = document.createElement("button");
-  el.textContent = label; el.onclick = onclick; if (on) el.className = "on";
+  el.textContent = label; el.onclick = onclick;
+  el.className = [on ? "on" : "", extraClass].filter(Boolean).join(" ");
   return el;
 }
-function row(text, ...buttons) {
+function row(text, idx, ...buttons) {
   const el = document.createElement("div"), span = document.createElement("span");
-  el.className = "row"; span.textContent = text; span.title = text;
+  el.className = "row";
+  el.style.transitionDelay = `${Math.min(idx, 5) * 35}ms`;
+  span.textContent = text; span.title = text;
   el.append(span, ...buttons); $("list").append(el);
   return el;
 }
@@ -79,22 +215,22 @@ function empty(text) {
 function draw() {
   $("tabs").replaceChildren(
     ...["Catches", "Files", "Clipboard"].map((t) => button(t, () => { tab = t; draw(); }, t === tab)),
-    button("Open Ember", () => act("open-main")),
+    button("Open Ember", () => act("open-main"), false, "open-app"),
   );
   $("quickForm").classList.toggle("show", tab === "Catches");
   $("list").replaceChildren();
   $("count").textContent = data.files.length ? data.files.length + " files" : "";
   if (tab === "Catches") {
-    if (data.alert_items.length) data.alert_items.forEach((t) => row(t));
+    if (data.alert_items.length) data.alert_items.forEach((t, i) => row(t, i));
     else if (!catches.length) empty("No catches yet");
     if (media.photo) {
       const img = document.createElement("img");
       img.src = media.photo; img.alt = "Photo catch"; $("list").append(img);
     }
-    if (voice) row("Voice note", button(voice.paused ? "Play" : "Pause", () => {
+    if (voice) row("Voice note", 0, button(voice.paused ? "Play" : "Pause", () => {
       voice.paused ? voice.play() : voice.pause(); draw();
     }));
-    catches.forEach((c) => {
+    catches.forEach((c, idx) => {
       const buttons = [];
       if (c.audio) buttons.push(button(playing === c.id ? "Pause" : "Play", () => {
         if (playing === c.id) { player.pause(); playing = ""; }
@@ -103,7 +239,7 @@ function draw() {
       }));
       if (c.hasReminder) buttons.push(button("Snooze", () => invoke("notch_catch_action", { kind: "snooze", id: c.id })));
       buttons.push(button("Done", () => invoke("notch_catch_action", { kind: "done", id: c.id }), true));
-      const el = row(c.title, ...buttons);
+      const el = row(c.title, idx, ...buttons);
       if (c.photo) {
         const img = document.createElement("img");
         img.src = c.photo; img.alt = c.title;
@@ -114,7 +250,7 @@ function draw() {
     });
   } else if (tab === "Files") {
     data.files.forEach((path, i) => {
-      const el = row(path.split(/[\\/]/).pop(), button("Show folder", () => act("reveal", i)), button("✕", () => act("remove", i)));
+      const el = row(path.split(/[\\/]/).pop(), i, button("Show folder", () => act("reveal", i)), button("✕", () => act("remove", i)));
       el.draggable = true;
       el.ondragstart = (e) => {
         e.preventDefault();
@@ -130,7 +266,7 @@ function draw() {
     );
     $("list").append(bar);
     data.clips.forEach((c, i) => {
-      const el = row(c.text || "Clip", button("Copy", () => act("copy", i)));
+      const el = row(c.text || "Clip", i, button("Copy", () => act("copy", i)));
       if (c.kind === "image" && c.image) {
         const img = document.createElement("img");
         img.src = c.image; img.alt = c.text || "Clipboard image";
@@ -157,8 +293,8 @@ async function refresh(force) {
     voice?.pause();
     voice = media.audio ? new Audio(media.audio) : undefined;
     if (voice) voice.onended = draw;
-    tab = "Catches"; expand(true); collapseIn(8000);
-  } else if (newFile) { tab = "Files"; expand(true); collapseIn(4000); }
+    tab = "Catches"; openNotch(); collapseIn(8000);
+  } else if (newFile) { tab = "Files"; openNotch(); collapseIn(4000); }
   draw();
 }
 refresh(true);

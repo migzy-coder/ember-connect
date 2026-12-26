@@ -15,7 +15,7 @@ use tauri::{
 };
 
 const SMALL: (f64, f64) = (200.0, 34.0);
-const BIG: (f64, f64) = (500.0, 290.0);
+const BIG: (f64, f64) = (520.0, 296.0);
 
 #[derive(Clone, Serialize)]
 pub struct ClipEntry {
@@ -44,6 +44,8 @@ pub struct Data {
     last_seen: String,
     #[serde(skip)]
     last_img_sig: (usize, usize, usize),
+    #[serde(skip)]
+    x_offset: Option<i32>,
 }
 
 #[derive(Default, Clone, Serialize)]
@@ -102,7 +104,7 @@ fn base64_encode(input: &[u8]) -> String {
     out
 }
 
-fn resize(window: &WebviewWindow, expanded: bool) {
+fn resize(window: &WebviewWindow, expanded: bool, x_offset: Option<i32>) {
     let (w, h) = if expanded { BIG } else { SMALL };
     let _ = window.set_size(LogicalSize::new(w, h));
     let monitor = window
@@ -111,9 +113,20 @@ fn resize(window: &WebviewWindow, expanded: bool) {
         .flatten()
         .or_else(|| window.primary_monitor().ok().flatten());
     if let Some(monitor) = monitor {
-        let x = monitor.position().x
-            + ((monitor.size().width as f64 - w * monitor.scale_factor()) / 2.0) as i32;
-        let _ = window.set_position(PhysicalPosition::new(x, monitor.position().y));
+        let mon_x = monitor.position().x;
+        let mon_w = monitor.size().width as i32;
+        let phys_w = (w * monitor.scale_factor()) as i32;
+        let centered_x = mon_x + ((mon_w - phys_w) / 2);
+        let target_x = match x_offset {
+            Some(off) => {
+                let small_phys = (SMALL.0 * monitor.scale_factor()) as i32;
+                let center_small_x = mon_x + ((mon_w - small_phys) / 2) + off;
+                let center_of_pill = center_small_x + small_phys / 2;
+                (center_of_pill - phys_w / 2).clamp(mon_x, (mon_x + mon_w - phys_w).max(mon_x))
+            }
+            None => centered_x,
+        };
+        let _ = window.set_position(PhysicalPosition::new(target_x, monitor.position().y));
     }
 }
 
@@ -248,7 +261,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .resizable(false)
         .focused(false)
         .build()?;
-    resize(&window, false);
+    resize(&window, false, None);
     watch_clipboard(app.clone());
     watch_fullscreen(app.clone());
     Ok(())
@@ -373,7 +386,8 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     match event {
         WindowEvent::DragDrop(DragDropEvent::Enter { .. }) => {
             if let Some(w) = window.app_handle().get_webview_window("notch") {
-                resize(&w, true);
+                let x_off = window.state::<Notch>().0.lock().unwrap().x_offset;
+                resize(&w, true, x_off);
             }
         }
         WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
@@ -415,11 +429,35 @@ pub fn notch_catches(window: WebviewWindow, state: State<Notch>) -> Result<Value
 }
 
 #[tauri::command]
-pub fn notch_expand(window: WebviewWindow, expanded: bool) -> Result<(), String> {
+pub fn notch_expand(window: WebviewWindow, state: State<Notch>, expanded: bool) -> Result<(), String> {
     if window.label() != "notch" {
         return Err("Forbidden".into());
     }
-    resize(&window, expanded);
+    let x_offset = state.0.lock().unwrap().x_offset;
+    resize(&window, expanded, x_offset);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn notch_move(window: WebviewWindow, state: State<Notch>, dx: i32, expanded: bool) -> Result<(), String> {
+    if window.label() != "notch" {
+        return Err("Forbidden".into());
+    }
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten())
+        .ok_or("No monitor")?;
+    let scale = monitor.scale_factor();
+    let phys_dx = (dx as f64 * scale) as i32;
+    let mut data = state.0.lock().unwrap();
+    let next_off = data.x_offset.unwrap_or(0) + phys_dx;
+    let max_off = ((monitor.size().width as f64 - SMALL.0 * scale) / 2.0) as i32;
+    let clamped = next_off.clamp(-max_off, max_off);
+    data.x_offset = Some(clamped);
+    drop(data);
+    resize(&window, expanded, Some(clamped));
     Ok(())
 }
 
