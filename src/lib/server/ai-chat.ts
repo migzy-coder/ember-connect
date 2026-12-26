@@ -1,12 +1,10 @@
 import { createClerkClient, verifyToken } from "@clerk/backend";
 import { jsonResponse } from "./db";
-import { callGeminiGenerateContent } from "./gemini";
+import { generateAiJson, hasAnyAiKey, type AiProviderEnv } from "./ai-provider";
 
-type Env = {
+type Env = AiProviderEnv & {
   CLERK_SECRET_KEY?: string;
   CLERK_PUBLISHABLE_KEY?: string;
-  GEMINI_API_KEY?: string;
-  GEMINI_MODEL?: string;
 };
 
 export interface AiChatAction {
@@ -36,14 +34,6 @@ type NotePayload = {
   reminder?: { at?: string; device?: string; deviceId?: string; recurrence?: { frequency?: string; interval?: number } };
   photoDataUrl?: string;
 };
-
-function parseDataImage(dataUrl?: string): { mimeType: string; data: string } | null {
-  if (!dataUrl || typeof dataUrl !== "string") return null;
-  const match = /^data:(image\/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
-  if (!match) return null;
-  if (match[2]!.length > 3_500_000) return null;
-  return { mimeType: match[1]!, data: match[2]! };
-}
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 function checkRateLimit(key: string, limit = 20, windowMs = 60_000): boolean {
@@ -87,7 +77,7 @@ export async function handleAiChat(request: Request, env: Env): Promise<Response
   const userId = await authorizeUser(request, env, origin);
   if (!userId) return jsonResponse({ error: "Please sign in to talk with Ember AI." }, 401);
   if (!checkRateLimit(userId)) return jsonResponse({ error: "Too many AI requests. Please wait a minute." }, 429);
-  if (!env.GEMINI_API_KEY) return jsonResponse({ error: "Ember AI is not configured yet." }, 503);
+  if (!hasAnyAiKey(env)) return jsonResponse({ error: "Ember AI is not configured yet." }, 503);
 
   let input: {
     messages?: ChatMessage[];
@@ -117,87 +107,40 @@ export async function handleAiChat(request: Request, env: Env): Promise<Response
     : "No existing catch selected — user is starting a new topic or creating a new catch.";
 
   const systemText = [
-    "You are Ember AI, a practical, thoughtful assistant inside the Ember catch & reminders app.",
-    "Capabilities:",
-    "1. Analyze text, code snippets, bugs, ideas, or attached images directly and give concrete ideas, fixes, next steps, or breakdowns — do NOT just ask questions.",
-    "2. Have a natural back-and-forth conversation about the selected catch or a new topic.",
-    "3. Regulate catches & reminders when the user asks (or when clearly helpful and agreed): set action.kind to 'update_note' (when a catch is selected) or 'create_note' (when creating a new catch). Otherwise set action.kind to 'none'.",
-    `Current local/UTC reference time: ${nowIso}. Available devices: ${devicesText}.`,
-    "When setting reminderAt, output a valid ISO-8601 timestamp in the future.",
-    "When regulating frequency, set recurrenceFrequency ('daily' | 'weekly' | 'monthly' | 'none') and recurrenceInterval (integer >= 1).",
-    "Return valid JSON matching the schema.",
+    "You are Ember AI, a practical assistant inside the Ember catch & reminders app.",
+    "1. Analyze text, code snippets, bugs, ideas, or attached images directly and give concrete ideas, fixes, or next steps — do NOT just ask questions.",
+    "2. Have a natural conversation about the selected catch or a new topic.",
+    "3. Regulate catches & reminders when asked: set action.kind to 'update_note' or 'create_note', otherwise 'none'.",
+    `Reference time: ${nowIso}. Available devices: ${devicesText}.`,
+    'Respond ONLY with JSON: {"reply":"...","action":{"kind":"none"|"update_note"|"create_note","title"?:string,"body"?:string,"type"?:"idea"|"bug"|"other","status"?:"active"|"pending"|"completed"|"archived","reminderAt"?:ISO8601,"recurrenceFrequency"?:"daily"|"weekly"|"monthly"|"none","recurrenceInterval"?:number,"deviceId"?:string}}',
     "",
     contextSummary,
   ].join("\n");
 
-  const contents = messages.map((m, idx) => {
-    const parts: Array<Record<string, unknown>> = [{ text: m.text.slice(0, 4000) }];
-    if (idx === 0 && m.role === "user") {
-      const img = parseDataImage(note?.photoDataUrl);
-      if (img) parts.push({ inlineData: { mimeType: img.mimeType, data: img.data } });
-    }
-    return { role: m.role === "assistant" ? "model" : "user", parts };
+  const aiRes = await generateAiJson(env, {
+    system: systemText,
+    messages: messages.map((m) => ({ role: m.role, text: m.text.slice(0, 4000) })),
+    imageDataUrl: note?.photoDataUrl ?? null,
+    maxTokens: 1024,
+    temperature: 0.6,
   });
 
-  const upstream = await callGeminiGenerateContent(
-    env.GEMINI_API_KEY,
-    env.GEMINI_MODEL,
-    {
-      systemInstruction: { parts: [{ text: systemText }] },
-      contents,
-      generationConfig: {
-        temperature: 0.6,
-        maxOutputTokens: 1024,
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "OBJECT",
-          required: ["reply", "action"],
-          properties: {
-            reply: { type: "STRING" },
-            action: {
-              type: "OBJECT",
-              required: ["kind"],
-              properties: {
-                kind: { type: "STRING", enum: ["none", "update_note", "create_note"] },
-                title: { type: "STRING" },
-                body: { type: "STRING" },
-                type: { type: "STRING", enum: ["idea", "bug", "other"] },
-                status: { type: "STRING", enum: ["active", "pending", "completed", "archived"] },
-                reminderAt: { type: "STRING" },
-                recurrenceFrequency: { type: "STRING", enum: ["daily", "weekly", "monthly", "none"] },
-                recurrenceInterval: { type: "INTEGER" },
-                deviceId: { type: "STRING" },
-              },
-            },
-          },
-        },
-      },
-    },
-    25_000,
-  );
-
-  if (!upstream) {
-    return jsonResponse({ error: "Ember AI couldn’t connect right now. Try again shortly." }, 503);
-  }
-  if (!upstream.ok) {
-    console.error("Gemini chat returned status", upstream.status);
+  if (!aiRes.ok) {
     return jsonResponse(
-      { error: upstream.status === 429 ? "AI rate limit reached. Try again in a moment." : `Ember AI returned ${upstream.status}. Check your Gemini API key.` },
-      upstream.status === 429 ? 429 : 503,
+      { error: aiRes.status === 429 ? "AI rate limit reached. Try again in a moment." : aiRes.message },
+      aiRes.status === 429 ? 429 : 503,
     );
   }
 
   try {
-    const result = (await upstream.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-    const text = result.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim() ?? "";
-    const parsed = JSON.parse(text) as AiChatResult;
+    const parsed = JSON.parse(aiRes.text) as AiChatResult;
     if (!parsed || typeof parsed.reply !== "string") throw new Error("Invalid AI JSON");
     return jsonResponse({
       reply: parsed.reply.trim(),
       action: parsed.action?.kind ? parsed.action : { kind: "none" },
     });
   } catch (error) {
-    console.error("Could not parse Gemini chat response", error);
+    console.error("Could not parse AI chat response", error);
     return jsonResponse({ error: "Ember AI returned an unexpected response. Try again." }, 502);
   }
 }

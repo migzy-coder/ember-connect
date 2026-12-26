@@ -1,11 +1,9 @@
 import { createClerkClient, verifyToken } from "@clerk/backend";
-import { callGeminiGenerateContent } from "./gemini";
+import { generateAiJson, hasAnyAiKey, type AiProviderEnv } from "./ai-provider";
 
-type Env = {
+type Env = AiProviderEnv & {
   CLERK_SECRET_KEY?: string;
   CLERK_PUBLISHABLE_KEY?: string;
-  GEMINI_API_KEY?: string;
-  GEMINI_MODEL?: string;
 };
 
 const reflectionBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -56,7 +54,7 @@ export async function handleAiReflection(request: Request, env: Env): Promise<Re
   const uid = await authorizeReflectionUser(request, env, origin);
   if (!uid) return json({ error: "Please sign in to use reflections." }, 401);
   if (!checkReflectionRateLimit(uid)) return json({ error: "Too many reflection requests. Please wait a minute." }, 429);
-  if (!env.GEMINI_API_KEY) return json({ error: "AI reflections are not configured yet." }, 503);
+  if (!hasAnyAiKey(env)) return json({ error: "AI reflections are not configured yet." }, 503);
 
   let input: { title?: unknown; body?: unknown };
   try {
@@ -68,45 +66,37 @@ export async function handleAiReflection(request: Request, env: Env): Promise<Re
   const body = typeof input.body === "string" ? input.body.trim().slice(0, 2400) : "";
   if (!title && !body) return json({ error: "Add a little detail to this thought first." }, 400);
 
-  const upstream = await callGeminiGenerateContent(
-    env.GEMINI_API_KEY,
-    env.GEMINI_MODEL,
-    {
-      systemInstruction: {
-        parts: [{ text: "You help someone reflect on a personal reminder or thought. Return exactly 3 brief, kind, specific, open-ended reflection questions. Do not answer the thought, give advice, or add markdown." }],
-      },
-      contents: [{ role: "user", parts: [{ text: `Title: ${title}\nThought: ${body}` }] }],
-      generationConfig: {
-        temperature: 0.6,
-        maxOutputTokens: 220,
-        responseMimeType: "application/json",
-        responseSchema: { type: "ARRAY", items: { type: "STRING" } },
-      },
-    },
-    20_000,
-  );
+  const aiRes = await generateAiJson(env, {
+    system:
+      'You help someone reflect on a personal reminder or thought. Return ONLY valid JSON in this exact format: {"prompts":["...","...","..."]} with 3 brief, specific, practical ideas or reflection prompts.',
+    messages: [{ role: "user", text: `Title: ${title}\nThought: ${body}` }],
+    maxTokens: 280,
+    temperature: 0.6,
+  });
 
-  if (!upstream) {
-    return json({ error: "Ember couldn’t reach the reflection service. Try again shortly." }, 503);
-  }
-  if (!upstream.ok) {
-    console.error("Gemini returned status", upstream.status);
+  if (!aiRes.ok) {
     return json(
-      { error: upstream.status === 429 ? "The free AI limit has been reached for now. Try again later." : `AI service returned ${upstream.status}. Check your Gemini API key.` },
-      upstream.status === 429 ? 429 : 503,
+      { error: aiRes.status === 429 ? "The free AI limit has been reached for now. Try again later." : aiRes.message },
+      aiRes.status === 429 ? 429 : 503,
     );
   }
 
   try {
-    const result = (await upstream.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> };
-    const text = result.candidates?.[0]?.content?.parts?.map((part) => part.text ?? "").join("").trim() ?? "";
-    const value: unknown = JSON.parse(text);
-    if (!Array.isArray(value)) throw new Error("Expected question list");
-    const prompts = value.filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter(Boolean).slice(0, 3);
+    const value: unknown = JSON.parse(aiRes.text);
+    const arr = Array.isArray(value)
+      ? value
+      : value && typeof value === "object" && "prompts" in value && Array.isArray((value as { prompts: unknown }).prompts)
+        ? (value as { prompts: unknown[] }).prompts
+        : [];
+    const prompts = arr
+      .filter((item): item is string => typeof item === "string")
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .slice(0, 3);
     if (!prompts.length) throw new Error("Empty question list");
     return json({ prompts });
   } catch (error) {
-    console.error("Could not parse Gemini reflection response", error);
+    console.error("Could not parse AI reflection response", error);
     return json({ error: "Ember couldn’t format that reflection. Please try again." }, 502);
   }
 }
