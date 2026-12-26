@@ -88,6 +88,7 @@ function DownloadPage() {
               </p>
               <a
                 href={WINDOWS_DOWNLOAD_URL}
+                download
                 className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
               >
                 <Download className="size-4" />

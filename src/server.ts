@@ -62,23 +62,50 @@ function preventHtmlCaching(response: Response): Response {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-async function handleWindowsDownloadRedirect(): Promise<Response> {
-  const fallback = "https://github.com/migzy-coder/ember-connect/releases/latest";
+async function resolveLatestWindowsVersion(): Promise<string | null> {
   try {
-    const res = await fetch("https://api.github.com/repos/migzy-coder/ember-connect/releases/latest", {
-      headers: { "user-agent": "ember-connect", accept: "application/vnd.github+json" },
+    const res = await fetch("https://github.com/migzy-coder/ember-connect/releases/latest/download/latest.json", {
+      headers: { "user-agent": "ember-connect" },
     });
     if (res.ok) {
-      const data = (await res.json()) as { assets?: Array<{ name?: string; browser_download_url?: string }> };
-      const exe = data.assets?.find((a) => a.name?.endsWith(".exe") && a.browser_download_url?.startsWith("https://"));
-      if (exe?.browser_download_url) {
-        return Response.redirect(exe.browser_download_url, 302);
+      const data = (await res.json()) as { version?: unknown };
+      if (typeof data.version === "string" && /^\d+\.\d+\.\d+/.test(data.version)) {
+        return data.version;
       }
     }
   } catch (error) {
-    console.warn("Could not resolve latest Windows installer URL", error);
+    console.warn("Could not resolve latest.json version", error);
   }
-  return Response.redirect(fallback, 302);
+  return null;
+}
+
+async function handleWindowsDownload(): Promise<Response> {
+  const version = (await resolveLatestWindowsVersion()) ?? "1.0.11";
+  const filename = `Ember_${version}_x64-setup.exe`;
+  const exeUrl = `https://github.com/migzy-coder/ember-connect/releases/download/desktop-v${version}/${filename}`;
+
+  try {
+    const upstream = await fetch(exeUrl, {
+      headers: { "user-agent": "ember-connect" },
+      redirect: "follow",
+    });
+    if (upstream.ok && upstream.body) {
+      const headers = new Headers();
+      headers.set("Content-Type", "application/octet-stream");
+      headers.set("Content-Disposition", `attachment; filename="${filename}"`);
+      headers.set("Cache-Control", "public, max-age=300");
+      const contentLength = upstream.headers.get("content-length");
+      if (contentLength) headers.set("Content-Length", contentLength);
+      return new Response(upstream.body, { status: 200, headers });
+    }
+  } catch (error) {
+    console.warn("Could not stream Windows installer", error);
+  }
+
+  return new Response("The Windows installer is temporarily unavailable. Please try again in a moment.", {
+    status: 503,
+    headers: { "Content-Type": "text/plain; charset=utf-8" },
+  });
 }
 
 // Hosting compresses every response at the edge. Never compress a body (gzip, brotli,
@@ -88,7 +115,7 @@ export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
       const url = new URL(request.url);
-      if (url.pathname === "/api/download/windows") return await handleWindowsDownloadRedirect();
+      if (url.pathname === "/api/download/windows") return await handleWindowsDownload();
       if (url.pathname === "/api/webhooks/clerk") return await handleClerkWebhook(request, env as Parameters<typeof handleClerkWebhook>[1]);
       if (url.pathname === "/api/ai/chat") return await handleAiChat(request, env as Parameters<typeof handleAiChat>[1]);
       if (url.pathname === "/api/ai/reflection") return await handleAiReflection(request, env as Parameters<typeof handleAiReflection>[1]);
