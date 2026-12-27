@@ -23,7 +23,7 @@ import appCss from "../styles.css?url";
 import { playAttentionChime, pushNotchUpdate, startReminderRuntime } from "@/lib/reminder-runtime";
 import { clearGuestNotes, getGuestNotesCount, mergeSyncedNotes, migrateGuestNotesToCurrentScope, notesService, setNotesAccountScope } from "@/lib/notes-store";
 import { createHttpSyncProvider, getSyncCursor, setSyncAccountScope, setSyncCursor, syncQueue, useSyncError } from "@/lib/sync-queue";
-import { getLocalDevice, syncDevices, workspaceService } from "@/lib/platform/workspace";
+import { getLocalDevice, setDevicePlace, syncDevices, useDevicePlace, workspaceService, type DevicePlace } from "@/lib/platform/workspace";
 import { ensurePushSubscription, setPushContext } from "@/lib/push-client";
 import { checkForNativeDesktopUpdate } from "@/lib/app-updater";
 import { LocaleProvider } from "@/lib/locale";
@@ -225,6 +225,9 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
   const { isLoaded, userId, getToken } = useAuth();
   const [guestCount, setGuestCount] = useState(0);
   const syncError = useSyncError();
+  const devicePlace = useDevicePlace();
+  const isDesktop = typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || window.location.hostname === "desktop.ember.miguelyango.com");
+  const askDevicePlace = Boolean(isDesktop && isLoaded && userId && devicePlace === null);
 
   useEffect(() => {
     if (isLoaded) return;
@@ -350,6 +353,24 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
   }, [isLoaded, userId, getToken]);
   return (
     <>
+      {askDevicePlace && (
+        <div role="dialog" aria-label="Choose this PC's place" className="fixed inset-x-0 top-3 z-50 mx-auto max-w-md rounded-2xl border border-border bg-card p-4 shadow-xl">
+          <p className="text-sm font-semibold text-foreground">Where is this PC?</p>
+          <p className="mt-1 text-xs text-muted-foreground">Choose a place so reminders set for Home, Work, or Other only ring on the right computer.</p>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {(["home", "work", "other"] as DevicePlace[]).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => setDevicePlace(p)}
+                className="min-h-10 rounded-xl border border-border bg-secondary px-3 py-2 text-xs font-semibold capitalize text-foreground hover:bg-accent"
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {guestCount > 0 && (
         <div role="status" className="fixed inset-x-0 top-2 z-50 mx-auto flex max-w-md items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 text-xs shadow-lg">
           <span className="min-w-0 flex-1">Move {guestCount} local note{guestCount > 1 ? "s" : ""} into your account?</span>

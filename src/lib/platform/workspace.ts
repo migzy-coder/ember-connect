@@ -2,13 +2,18 @@ import { useSyncExternalStore } from 'react';
 import { localStorageAdapter } from './storage';
 import { canAddComputer, type Plan } from '../catch-rules';
 
+export type DevicePlace = "home" | "work" | "other";
+
 export interface CatchDevice {
   id: string;
   name: string;
   kind: 'phone' | 'computer';
+  place?: DevicePlace;
   platform?: string;
   lastSeenAt?: string;
 }
+
+const DEVICE_PLACE_KEY_PREFIX = 'ember.device-place.v1.';
 
 interface Workspace {
   name: string;
@@ -97,6 +102,28 @@ export const workspaceService = {
   removeComputer(id: string) { write({ ...read(), computers: read().computers.filter(d => d.id !== id) }); },
   clearSyncedDevices() { write({ ...read(), syncedDevices: [] }); },
 };
+
+export function getDevicePlace(deviceId?: string): DevicePlace | null {
+  if (typeof window === 'undefined') return null;
+  const id = deviceId ?? getLocalDevice().id;
+  const raw = localStorageAdapter.get(`${DEVICE_PLACE_KEY_PREFIX}${id}`);
+  return raw === 'home' || raw === 'work' || raw === 'other' ? raw : null;
+}
+
+export function setDevicePlace(place: DevicePlace, deviceId?: string): void {
+  if (typeof window === 'undefined') return;
+  const id = deviceId ?? getLocalDevice().id;
+  localStorageAdapter.set(`${DEVICE_PLACE_KEY_PREFIX}${id}`, place);
+  listeners.forEach(l => l());
+}
+
+export function useDevicePlace(deviceId?: string): DevicePlace | null {
+  return useSyncExternalStore(
+    workspaceService.subscribe,
+    () => getDevicePlace(deviceId),
+    () => null,
+  );
+}
 
 export function useWorkspace() { return useSyncExternalStore(workspaceService.subscribe, workspaceService.list, () => initial); }
 

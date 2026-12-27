@@ -26,7 +26,7 @@ pub struct ClipEntry {
     rgba: Option<(usize, usize, Vec<u8>)>,
 }
 
-#[derive(Default, Clone, Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Data {
     clips: Vec<ClipEntry>,
     files: Vec<PathBuf>,
@@ -46,6 +46,45 @@ pub struct Data {
     last_img_sig: (usize, usize, usize),
     #[serde(skip)]
     x_offset: Option<i32>,
+}
+
+impl Default for Data {
+    fn default() -> Self {
+        Self {
+            clips: Vec::new(),
+            files: Vec::new(),
+            watching: true,
+            catches_seq: 0,
+            catches: Value::Null,
+            alert_seq: 0,
+            alert_title: String::new(),
+            alert_items: Vec::new(),
+            media: Media::default(),
+            last_seen: String::new(),
+            last_img_sig: (0, 0, 0),
+            x_offset: None,
+        }
+    }
+}
+
+fn clipboard_pref_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("clipboard-watching.txt"))
+}
+
+fn load_clipboard_watching(app: &AppHandle) -> bool {
+    let Some(path) = clipboard_pref_path(app) else { return true };
+    match std::fs::read_to_string(path) {
+        Ok(s) => s.trim() != "0",
+        Err(_) => true,
+    }
+}
+
+fn save_clipboard_watching(app: &AppHandle, watching: bool) {
+    let Some(path) = clipboard_pref_path(app) else { return };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, if watching { "1" } else { "0" });
 }
 
 #[derive(Default, Clone, Serialize)]
@@ -284,6 +323,17 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .focused(false)
         .build()?;
     resize(&window, false, None);
+    {
+        let initial_watch = load_clipboard_watching(app);
+        let state = app.state::<Notch>();
+        let mut data = state.0.lock().unwrap();
+        data.watching = initial_watch;
+        if initial_watch {
+            data.last_seen = arboard::Clipboard::new()
+                .and_then(|mut c| c.get_text())
+                .unwrap_or_default();
+        }
+    }
     watch_clipboard(app.clone());
     watch_fullscreen(app.clone());
     Ok(())
@@ -561,6 +611,7 @@ pub fn notch_action(
     match action.as_str() {
         "watch" => {
             data.watching = !data.watching;
+            save_clipboard_watching(&app, data.watching);
             // Ignore whatever was copied while capture was off.
             if data.watching {
                 data.last_seen = arboard::Clipboard::new()

@@ -1,6 +1,6 @@
 import { localStorageAdapter } from "./platform/storage";
 import type { NoteFileAttachment, NoteType } from "./notes-store";
-import type { ReminderLocation, ReminderPriority, ReminderRecurrence } from "./notes-store";
+import type { ReminderLocation, ReminderPlace, ReminderPriority, ReminderRecurrence } from "./notes-store";
 
 /** Unsaved capture text, kept so an accidental dismiss never loses a thought. */
 export interface Draft {
@@ -9,6 +9,7 @@ export interface Draft {
   type: NoteType | null;
   remindAt: string | null;
   reminderDeviceId?: string;
+  reminderPlace?: ReminderPlace | undefined;
   targetDeviceIds?: string[];
   photo?: string | null;
   recurrence?: ReminderRecurrence | undefined;

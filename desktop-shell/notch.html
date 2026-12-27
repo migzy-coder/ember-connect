@@ -266,6 +266,18 @@ function draw() {
       button("Clear", () => act("clear")),
     );
     $("list").append(bar);
+    const noticeKey = "ember.notch.clip-notice-seen.v1";
+    let noticeSeen = false;
+    try { noticeSeen = localStorage.getItem(noticeKey) === "1"; } catch {}
+    if (data.watching && !noticeSeen) {
+      const dismissNotice = () => { try { localStorage.setItem(noticeKey, "1"); } catch {} draw(); };
+      row(
+        "Clipboard capture is on (memory only, private items skipped).",
+        0,
+        button("Turn off", () => { try { localStorage.setItem(noticeKey, "1"); } catch {} act("watch"); }),
+        button("OK", dismissNotice, true),
+      );
+    }
     data.clips.forEach((c, i) => {
       const el = row(c.text || "Clip", i, button("Copy", () => act("copy", i)));
       if (c.kind === "image" && c.image) {

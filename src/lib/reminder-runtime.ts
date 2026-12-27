@@ -1,9 +1,9 @@
 import { emitTauriEvent, getDesktopPrefs, updateDesktopPrefs } from "./desktop-prefs";
 import { focusMode } from "./focus-mode";
 import { getCurrentPlan, hasFeature } from "./entitlements";
-import { guessType, hydrateNoteMedia, notesService } from "./notes-store";
+import { guessType, hydrateNoteMedia, notesService, type Note } from "./notes-store";
 import { localStorageAdapter } from "./platform/storage";
-import { getLocalDevice } from "./platform/workspace";
+import { getDevicePlace, getLocalDevice, type DevicePlace } from "./platform/workspace";
 import { ensurePushSubscription } from "./push-client";
 import { syncQueue } from "./sync-queue";
 
@@ -187,21 +187,83 @@ function matchesCurrentDevice(deviceId: string | undefined, localId: string): bo
   return deviceId === localId;
 }
 
+export function shouldShowReminderOnDevice(
+  note: Note,
+  device: { id: string; kind: "phone" | "computer" },
+  devicePlace: DevicePlace | null,
+): boolean {
+  if (!note.reminder) return false;
+  if (device.kind === "phone") return true;
+  if (!matchesCurrentDevice(note.reminder.deviceId, device.id)) return false;
+  const place = note.reminder.place ?? "anywhere";
+  if (place === "anywhere") return true;
+  return devicePlace === place;
+}
+
+export function collectOverdueReminders(
+  notes: Note[],
+  nowMs: number,
+  notified: Record<string, number | boolean>,
+  device: { id: string; kind: "phone" | "computer" },
+  devicePlace: DevicePlace | null,
+): Note[] {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  return notes
+    .filter((note) => {
+      if (!note.reminder || note.status === "completed" || note.status === "archived") return false;
+      if (!shouldShowReminderOnDevice(note, device, devicePlace)) return false;
+      const due = new Date(note.reminder.at).getTime();
+      if (!Number.isFinite(due) || due > nowMs) return false;
+      return notified[`${note.id}:${today}`] !== true && notified[note.id] !== true;
+    })
+    .sort((a, b) => new Date(a.reminder!.at).getTime() - new Date(b.reminder!.at).getTime());
+}
+
+function notifyOverdueOnPc(overdue: Note[], nowMs: number) {
+  if (!overdue.length) return;
+  const sent = readSet(NOTIFIED_KEY);
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  for (const n of overdue) sent[`${n.id}:${today}`] = true;
+  writeSet(NOTIFIED_KEY, sent);
+
+  if (focusMode.active()) return;
+  const title =
+    overdue.length === 1
+      ? overdue[0]!.title || "Ember reminder"
+      : `${overdue.length} overdue reminders`;
+  const items =
+    overdue.length === 1
+      ? [overdue[0]!.body || "Your reminder is due."]
+      : overdue.slice(0, 4).map((n) => n.title || n.body || "Untitled reminder");
+  void emitDesktopNotch(title, items, overdue.length === 1 ? overdue[0]!.id : undefined);
+  playAttentionChime();
+}
+
 function schedule() {
   for (const timer of timers.values()) clearTimeout(timer);
   timers.clear();
   const now = Date.now();
   const notified = readSet(NOTIFIED_KEY);
-  const localId = getLocalDevice().id;
-  for (const note of notesService.list()) {
+  const localDevice = getLocalDevice();
+  const localPlace = getDevicePlace(localDevice.id);
+  const allNotes = notesService.list();
+
+  if (localDevice.kind === "computer") {
+    const overdue = collectOverdueReminders(allNotes, now, notified, localDevice, localPlace);
+    if (overdue.length) notifyOverdueOnPc(overdue, now);
+  }
+
+  for (const note of allNotes) {
     if (!note.reminder || note.status === "completed" || note.status === "archived") continue;
-    if (!matchesCurrentDevice(note.reminder.deviceId, localId)) continue;
+    if (!shouldShowReminderOnDevice(note, localDevice, localPlace)) continue;
     const due = new Date(note.reminder.at).getTime();
     if (!Number.isFinite(due)) continue;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date(now).toISOString().slice(0, 10);
     const key = `${note.id}:${today}`;
     if (due <= now) {
-      if (due > now - 10 * 60_000 && notified[key] !== true) void notify(note.id, note.title, note.body || "Your reminder is due.");
+      if (localDevice.kind !== "computer" && due > now - 10 * 60_000 && notified[key] !== true) {
+        void notify(note.id, note.title, note.body || "Your reminder is due.");
+      }
       continue;
     }
     const delay = Math.min(due - now, 2_147_000_000);

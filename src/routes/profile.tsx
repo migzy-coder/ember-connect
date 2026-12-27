@@ -8,7 +8,7 @@ import { Segmented } from '@/components/ember/Segmented';
 import { Sheet } from '@/components/ember/Sheet';
 import { pageHead } from '@/components/ember/meta';
 import { setThemePref, useThemePref, type ThemePref } from '@/lib/theme';
-import { useWorkspace, workspaceService } from '@/lib/platform/workspace';
+import { getLocalDevice, setDevicePlace, useDevicePlace, useWorkspace, workspaceService, type DevicePlace } from '@/lib/platform/workspace';
 import { useLocale } from '@/lib/locale';
 import { checkForAppUpdate } from '@/lib/app-updater';
 import { updateDesktopPrefs, useDesktopPrefs } from '@/lib/desktop-prefs';
@@ -61,6 +61,8 @@ function ProfilePage({ accountName, email, accountLoading = false, signedIn = fa
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const desktopPrefs = useDesktopPrefs();
   const isTauriDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+  const isDesktop = isTauriDesktop || (typeof window !== 'undefined' && (window.location.hostname === 'desktop.ember.miguelyango.com' || getLocalDevice().kind === 'computer'));
+  const devicePlace = useDevicePlace();
   const entries = [
     { to: '/download', title: fr ? 'Télécharger Ember' : 'Get Ember apps', subtitle: fr ? 'Windows (.exe) et mobile' : 'Windows (.exe) & mobile install', icon: Download },
     { to: '/plans', title: fr ? 'Offres' : 'Plans', subtitle: fr ? 'Toutes les fonctions sont gratuites pendant les retours' : 'All features free during feedback', icon: Sparkles },
@@ -102,6 +104,22 @@ function ProfilePage({ accountName, email, accountLoading = false, signedIn = fa
       )}
     </section>
     <section className="py-6"><h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Palette className="size-4 text-sage" /> {fr ? 'Apparence' : 'Appearance'}</h2><Segmented<ThemePref> label={fr ? 'Apparence' : 'Appearance'} value={theme} onChange={setThemePref} options={[{ id: 'light', label: fr ? 'Clair' : 'Light' }, { id: 'dark', label: 'Sombre' }, { id: 'system', label: fr ? 'Automatique' : 'Automatic' }]} /></section>
+    {isDesktop && (
+      <section className="space-y-3 border-t border-border py-5">
+        <h2 className="text-sm font-semibold">{fr ? 'Lieu de ce PC' : 'This PC’s place'}</h2>
+        <p className="text-xs text-muted-foreground">{fr ? 'Les rappels pour ce lieu ou « Partout » s’afficheront ici.' : 'Reminders set for this place or Anywhere will show here.'}</p>
+        <Segmented<DevicePlace>
+          label={fr ? 'Lieu de ce PC' : 'This PC place'}
+          value={devicePlace ?? 'other'}
+          onChange={(p) => setDevicePlace(p)}
+          options={[
+            { id: 'home', label: fr ? 'Maison' : 'Home' },
+            { id: 'work', label: fr ? 'Travail' : 'Work' },
+            { id: 'other', label: fr ? 'Autre' : 'Other' },
+          ]}
+        />
+      </section>
+    )}
     {isTauriDesktop && (
       <section className="space-y-3 border-t border-border py-5">
         <h2 className="text-sm font-semibold">{fr ? 'Bureau Windows' : 'Windows Desktop'}</h2>

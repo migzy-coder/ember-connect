@@ -263,5 +263,13 @@
 .desktop-new { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border-radius: 8px; background: var(--welcome-paper); color: var(--welcome-ink); font-weight: 650; text-decoration: none; }
 .desktop-new svg { width: 15px; height: 15px; }
 .desktop-main main { max-width: 1440px !important; min-height: calc(100dvh - 64px) !important; padding: 30px 36px 48px !important; }
+.desktop-main main.capture-screen {
+  position: relative;
+  top: auto !important;
+  height: calc(100dvh - 64px) !important;
+  min-height: 0 !important;
+  max-width: 760px !important;
+  padding-block: 16px !important;
+}
 .desktop-main main > header:first-child { margin-top: 0 !important; }
 @media (max-width: 1050px) { .desktop-workspace { grid-template-columns: 190px minmax(0, 1fr); } .desktop-sidebar { width: 190px; } .desktop-main main { padding-inline: 22px !important; } .desktop-topbar { padding-inline: 22px; } }

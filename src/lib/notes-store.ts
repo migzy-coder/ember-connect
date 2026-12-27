@@ -6,6 +6,7 @@ import { syncQueue } from "./sync-queue";
 export type NoteType = "idea" | "bug" | "other";
 export type NoteStatus = "active" | "completed" | "archived" | "pending";
 export type ReminderRecurrence = { frequency: "daily" | "weekly" | "monthly"; interval: number };
+export type ReminderPlace = "anywhere" | "home" | "work" | "other";
 export type ReminderLocation = { latitude: number; longitude: number; radiusMeters: number; label: string; trigger: "arrive" | "leave" };
 export type ReminderPriority = "low" | "normal" | "high";
 export interface NoteFileAttachment { name: string; type: string; size: number; dataUrl: string; }
@@ -19,7 +20,7 @@ export interface Note {
   createdAt: string;
   updatedAt?: string;
   rev?: number;
-  reminder?: { at: string; device: string; deviceId?: string; recurrence?: ReminderRecurrence; location?: ReminderLocation };
+  reminder?: { at: string; device: string; deviceId?: string; place?: ReminderPlace; recurrence?: ReminderRecurrence; location?: ReminderLocation };
   priority?: ReminderPriority;
   tags?: string[];
   snoozeCount?: number;
