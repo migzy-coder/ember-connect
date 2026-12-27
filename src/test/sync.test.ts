@@ -67,7 +67,7 @@ describe("Phase 1 sync engine", () => {
     clearGuestNotes();
   });
 
-  it("batches >100 outbox changes into chunks of 50", async () => {
+  it("batches >100 outbox changes into chunks of 25", async () => {
     setNotesAccountScope("user_batch");
     setSyncAccountScope("user_batch");
 
@@ -95,7 +95,7 @@ describe("Phase 1 sync engine", () => {
     syncQueue.setTransport(provider);
     const ok = await syncQueue.flush();
     expect(ok).toBe(true);
-    expect(batchSizes).toEqual([50, 50, 20]);
+    expect(batchSizes).toEqual([25, 25, 25, 25, 20]);
     expect(syncQueue.list()).toHaveLength(0);
   });
 
@@ -124,7 +124,7 @@ describe("Phase 1 sync engine", () => {
     const ok = await syncQueue.flush();
     expect(ok).toBe(false);
     expect(syncQueue.list().map((c) => c.id)).toEqual([huge.id]);
-    expect(syncQueue.getLastError()).toContain("2.5 MB");
+    expect(syncQueue.getLastError()).toContain("1.9 MB");
   });
 
   it("applies serverNote on conflict rejection and handles deletedIds", () => {

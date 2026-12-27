@@ -10,7 +10,7 @@ use std::{
     time::Duration,
 };
 use tauri::{
-    AppHandle, DragDropEvent, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewUrl,
+    AppHandle, DragDropEvent, Emitter, Manager, PhysicalPosition, State, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder, Window, WindowEvent,
 };
 
@@ -104,9 +104,30 @@ fn base64_encode(input: &[u8]) -> String {
     out
 }
 
+// Moves and resizes in one step, so the pill never shows off-centre in between.
+#[cfg(target_os = "windows")]
+fn place(window: &WebviewWindow, x: i32, y: i32, w: i32, h: i32) {
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetWindowPos(hwnd: isize, after: isize, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
+    }
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    if let Ok(hwnd) = window.hwnd() {
+        unsafe {
+            SetWindowPos(hwnd.0 as isize, 0, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn place(window: &WebviewWindow, x: i32, y: i32, w: i32, h: i32) {
+    let _ = window.set_size(tauri::PhysicalSize::new(w as u32, h as u32));
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+}
+
 fn resize(window: &WebviewWindow, expanded: bool, x_offset: Option<i32>) {
     let (w, h) = if expanded { BIG } else { SMALL };
-    let _ = window.set_size(LogicalSize::new(w, h));
     let monitor = window
         .current_monitor()
         .ok()
@@ -126,7 +147,8 @@ fn resize(window: &WebviewWindow, expanded: bool, x_offset: Option<i32>) {
             }
             None => centered_x,
         };
-        let _ = window.set_position(PhysicalPosition::new(target_x, monitor.position().y));
+        let phys_h = (h * monitor.scale_factor()) as i32;
+        place(window, target_x, monitor.position().y, phys_w, phys_h);
     }
 }
 
@@ -332,6 +354,11 @@ fn watch_clipboard(app: AppHandle) {
                             image: Some(data_url),
                             rgba: Some((img.width, img.height, img.bytes.into_owned())),
                         });
+                        let mut images = 0;
+                        data.clips.retain(|c| {
+                            if c.kind == "image" { images += 1; }
+                            c.kind != "image" || images <= 3
+                        });
                         data.clips.truncate(20);
                     }
                 }
@@ -342,7 +369,10 @@ fn watch_clipboard(app: AppHandle) {
 
 pub fn set_enabled(app: &AppHandle, enabled: bool) {
     let state = app.state::<Notch>();
-    state.1.store(enabled, Ordering::Relaxed);
+    // Only act on a real change. Echoing the same value back looped forever.
+    if state.1.swap(enabled, Ordering::Relaxed) == enabled {
+        return;
+    }
     if let Some(w) = app.get_webview_window("notch") {
         if enabled {
             let _ = w.show();

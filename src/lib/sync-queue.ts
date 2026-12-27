@@ -3,7 +3,7 @@ import { localStorageAdapter } from "./platform/storage";
 import { applySyncedRevisions, hydrateNoteMedia, mergeSyncedNotes, type Note } from "./notes-store";
 import type { SyncChange, SyncProvider, SyncPushResult } from "./integrations/contracts";
 
-const BATCH_SIZE = 50;
+const BATCH_SIZE = 25;
 let accountScope = "guest";
 const listeners = new Set<() => void>();
 let transport: SyncProvider | null = null;
@@ -130,7 +130,7 @@ export const syncQueue = {
             if (rej.serverNote) conflictNotes.push(rej.serverNote);
             if (rej.deleted) conflictDeletes.push(rej.id);
           } else if (rej.reason === "too_large") {
-            rejectedMessage = "A catch is over the 2.5 MB sync limit and stayed on this device.";
+            rejectedMessage = "A catch is over the 1.9 MB sync limit and stayed on this device.";
           } else {
             rejectedMessage = "Some changes could not be synced.";
           }
@@ -141,7 +141,6 @@ export const syncQueue = {
       if (conflictNotes.length || conflictDeletes.length) {
         mergeSyncedNotes(conflictNotes, conflictDeletes);
       }
-      if (res?.cursor) setSyncCursor(res.cursor);
 
       const batchMap = new Map(batch.map((c) => [c.id, c.changedAt]));
       write(

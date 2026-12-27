@@ -40,7 +40,7 @@ export async function handleSync(request: Request, env: ServerEnv): Promise<Resp
           changes.push({ ...parsed, updatedAt: parsed.updatedAt ?? row.updated_at, rev: row.rev });
         }
       }
-      return jsonResponse({ changes, deletedIds, cursor: String(Math.max(maxSeen, currentMaxRev)) });
+      return jsonResponse({ changes, deletedIds, cursor: String(rows.results.length === 500 ? maxSeen : Math.max(maxSeen, currentMaxRev)) });
     }
 
     const rows = await db
@@ -49,7 +49,7 @@ export async function handleSync(request: Request, env: ServerEnv): Promise<Resp
       .all<{ note_id: string; note_json: string; deleted: number; updated_at: string; rev: number }>();
     const changes: Note[] = [];
     const deletedIds: string[] = [];
-    let maxSeen = currentMaxRev;
+    let maxSeen = rows.results.length === 1000 ? 0 : currentMaxRev;
     for (const row of rows.results) {
       if (row.rev > maxSeen) maxSeen = row.rev;
       if (row.deleted) {
@@ -125,7 +125,7 @@ export async function handleSync(request: Request, env: ServerEnv): Promise<Resp
     nextRev += 1;
     const noteWithStamp: Note = { ...change.note, updatedAt: change.note.updatedAt ?? stamp, rev: nextRev };
     const encoded = JSON.stringify(noteWithStamp);
-    if (encoded.length > 2_500_000) {
+    if (new TextEncoder().encode(encoded).length > 1_900_000) {
       nextRev -= 1;
       rejected.push({ id: change.id, reason: "too_large" });
       continue;

@@ -323,7 +323,7 @@ export function startReminderRuntime() {
     ).catch(() => {});
     void import("@tauri-apps/api/event").then(({ listen }) =>
       listen<{ enabled?: boolean }>("ember:notch-toggled", (event) => {
-        if (typeof event.payload?.enabled === "boolean") {
+        if (typeof event.payload?.enabled === "boolean" && event.payload.enabled !== getDesktopPrefs().notchEnabled) {
           updateDesktopPrefs({ notchEnabled: event.payload.enabled });
         }
       }).then((unlisten) => {
