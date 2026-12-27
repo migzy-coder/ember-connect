@@ -7,11 +7,25 @@ type Env = AiProviderEnv & {
 };
 
 const reflectionBuckets = new Map<string, { count: number; resetAt: number }>();
+const guestReflectionBuckets = new Map<string, { count: number; resetAt: number }>();
+
 function checkReflectionRateLimit(key: string, limit = 15, windowMs = 60_000): boolean {
   const now = Date.now();
   const cur = reflectionBuckets.get(key);
   if (!cur || now > cur.resetAt) {
     reflectionBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (cur.count >= limit) return false;
+  cur.count += 1;
+  return true;
+}
+
+function checkGuestReflectionQuota(key: string, limit = 4, windowMs = 86_400_000): boolean {
+  const now = Date.now();
+  const cur = guestReflectionBuckets.get(key);
+  if (!cur || now > cur.resetAt) {
+    guestReflectionBuckets.set(key, { count: 1, resetAt: now + windowMs });
     return true;
   }
   if (cur.count >= limit) return false;
@@ -52,8 +66,17 @@ export async function handleAiReflection(request: Request, env: Env): Promise<Re
   if (!env.CLERK_SECRET_KEY || !env.CLERK_PUBLISHABLE_KEY) return json({ error: "Sign-in is not available right now." }, 503);
 
   const uid = await authorizeReflectionUser(request, env, origin);
-  if (!uid) return json({ error: "Please sign in to use reflections." }, 401);
-  if (!checkReflectionRateLimit(uid)) return json({ error: "Too many reflection requests. Please wait a minute." }, 429);
+  if (uid) {
+    if (!checkReflectionRateLimit(uid)) return json({ error: "Too many reflection requests. Please wait a minute." }, 429);
+  } else {
+    const guestId = request.headers.get("x-ember-guest")?.trim().slice(0, 64) || request.headers.get("cf-connecting-ip") || "guest";
+    if (!checkGuestReflectionQuota(guestId, 4)) {
+      return json({ error: "Free guest limit reached. Sign in to continue reflecting and sync to your PC.", guestLimitReached: true }, 401);
+    }
+    if (!checkReflectionRateLimit(`guest:${guestId}`, 8)) {
+      return json({ error: "Too many reflection requests. Please wait a minute." }, 429);
+    }
+  }
   if (!hasAnyAiKey(env)) return json({ error: "AI reflections are not configured yet." }, 503);
 
   let input: { title?: unknown; body?: unknown };

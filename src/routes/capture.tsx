@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useAuth } from "@clerk/tanstack-react-start";
+import { toast } from "sonner";
 import { Bell, Camera, Check, Mic, Paperclip, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -78,11 +79,6 @@ function Capture() {
     try {
       if (!entry.remindAt || !futureReminder(entry.remindAt)) { setError(fr ? "Choisissez une date de rappel future." : "Choose a reminder time in the future."); return; }
       if (entry.photo && !entry.text.trim()) { setError(fr ? "Ajoutez quelques mots pour vous rappeler le contexte de cette photo." : "Add a few words so you remember what this photo is about."); return; }
-      if (auth && auth.isLoaded && !auth.isSignedIn) {
-        saveDraft(entry);
-        void navigate({ to: "/auth", search: { redirect: "/capture" } });
-        return;
-      }
       const body = entry.text.trim();
       const note = notesService.create({ title: body.split("\n")[0]?.slice(0, 80) || "Voice reminder", body, type: entry.type ?? guessType(body), priority: entry.priority ?? "normal", targetDeviceIds: ["phone"],
         ...(entry.photo ? { photoDataUrl: entry.photo } : {}),
@@ -93,6 +89,14 @@ function Capture() {
       clearDraft();
       setSaved(true);
       if (typeof Notification !== "undefined" && Notification.permission === "default") void requestNotificationPermission();
+      if (!auth?.isSignedIn) {
+        try { localStorage.setItem("ember.guest-sync-prompt.v1", "1"); } catch { /* ignore */ }
+        toast(fr ? "Enregistré sur cet appareil" : "Saved on this device", {
+          description: fr ? "Connectez-vous pour retrouver cette pensée sur votre PC aussi." : "Sign in so you can use this catch on your PC too.",
+          action: { label: fr ? "Connexion" : "Sign in", onClick: () => void navigate({ to: "/auth" }) },
+          duration: 7000,
+        });
+      }
       haptic("success");
       textarea.current?.blur();
       setTimeout(() => void navigate({ to: "/notes/$id", params: { id: note.id } }), 450);

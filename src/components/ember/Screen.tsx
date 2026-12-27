@@ -40,9 +40,6 @@ export function Screen({ children, className, tabs = false, style }: { children:
       onPointerCancel={() => { gesture.current = null; void animate(x, 0, spring.snappy); }}
     >
       <motion.main
-        initial={{ opacity: 0, x: 0 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={spring.gentle}
         style={style ?? {}}
         className={cn(
           "mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pt-[max(1rem,env(safe-area-inset-top))]",

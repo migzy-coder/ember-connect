@@ -1,0 +1,6 @@
+{
+  "debugPortAddress": "127.0.0.1:62493",
+  "defaultEntrypointService": "core:user:__vite_proxy_worker__",
+  "userWorkerService": "core:user:ember-connect",
+  "instanceId": "1ebbf9bc-f750-4258-8b1a-d334a5d3c93a"
+}

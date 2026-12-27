@@ -1,18 +1,27 @@
 import { useEffect } from "react";
 
-const KEY = "ember.intro.seen";
+const DAY_KEY = "ember.intro.last-day.v1";
 
-/** Plays the drawn-thinker welcome once per visit, when the app is first opened. Tap to skip. */
+/** Plays a brief welcome animation once per day on first open. Tap to skip. */
 export function WelcomeIntro() {
   useEffect(() => {
-    try { if (sessionStorage.getItem(KEY)) return; sessionStorage.setItem(KEY, "1"); } catch { return; }
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      if (localStorage.getItem(DAY_KEY) === today) return;
+      localStorage.setItem(DAY_KEY, today);
+    } catch {
+      return;
+    }
     let handle: { close: () => void } | undefined;
     let dead = false;
     void import("@/lib/anim/ember-anim.js").then(({ welcome }) => {
       if (dead) return;
-      handle = welcome({ theme: "light", autoClose: true, holdMs: 1100 });
+      handle = welcome({ theme: "light", autoClose: true, holdMs: 380 });
     });
-    return () => { dead = true; handle?.close(); };
+    return () => {
+      dead = true;
+      handle?.close();
+    };
   }, []);
   return null;
 }

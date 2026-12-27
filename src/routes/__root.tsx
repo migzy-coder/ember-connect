@@ -223,7 +223,6 @@ function RootComponent() {
 
 function NotesAccountScope({ children }: { children: ReactNode }) {
   const { isLoaded, userId, getToken } = useAuth();
-  const [ready, setReady] = useState(() => typeof navigator !== "undefined" && !navigator.onLine);
   const [guestCount, setGuestCount] = useState(0);
   const syncError = useSyncError();
 
@@ -236,12 +235,6 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
         setSyncAccountScope(cachedScope);
       }
     } catch { /* ignore */ }
-    if (typeof navigator !== "undefined" && !navigator.onLine) {
-      setReady(true);
-      return;
-    }
-    const offlineFallback = window.setTimeout(() => setReady(true), 2000);
-    return () => window.clearTimeout(offlineFallback);
   }, [isLoaded]);
 
   useEffect(() => {
@@ -336,7 +329,6 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
       window.addEventListener("focus", onResume);
       document.addEventListener("visibilitychange", onResume);
       if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", onSwMessage);
-      setReady(true);
       return () => {
         disposed = true;
         if (wsReconnectTimer) window.clearTimeout(wsReconnectTimer);
@@ -354,10 +346,8 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
       syncQueue.setTransport(null);
       workspaceService.clearSyncedDevices();
     }
-    setReady(true);
     return undefined;
   }, [isLoaded, userId, getToken]);
-  if (!ready) return <main role="status" className="flex min-h-dvh flex-col items-center justify-center gap-2 text-sm text-muted-foreground"><StateAnimation kind="loading" className="h-28 w-28" /><span>Opening Ember…</span></main>;
   return (
     <>
       {guestCount > 0 && (

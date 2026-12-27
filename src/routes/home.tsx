@@ -1,7 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Bell, ChevronRight, Plus } from "lucide-react";
+import { useAuth } from "@clerk/tanstack-react-start";
+import { Bell, ChevronRight, Laptop, NotebookPen, Plus, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { EmptyState } from "@/components/ember/EmptyState";
 import { InstallPrompt } from "@/components/ember/InstallPrompt";
 import { Logo } from "@/components/ember/Logo";
 import { AppMenu } from "@/components/ember/Menu";
@@ -22,12 +24,22 @@ function Home() {
   const { locale } = useLocale();
   const fr = locale === "fr";
   const notes = useNotes();
+  const auth = import.meta.env["VITE_CLERK_PUBLISHABLE_KEY"] ? useAuth() : null;
   const [notificationStatus, setNotificationStatus] = useState<NotificationPermission | "unsupported">("default");
-  useEffect(() => setNotificationStatus(typeof Notification === "undefined" ? "unsupported" : Notification.permission), []);
+  const [syncPromptDismissed, setSyncPromptDismissed] = useState(true);
+  useEffect(() => {
+    setNotificationStatus(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
+    try {
+      setSyncPromptDismissed(localStorage.getItem("ember.guest-sync-dismissed.v1") === "1");
+    } catch {
+      setSyncPromptDismissed(false);
+    }
+  }, []);
   const upcoming = notes
     .filter((note) => note.reminder && note.status !== "completed" && note.status !== "archived")
     .sort((a, b) => (a.reminder?.at ?? "").localeCompare(b.reminder?.at ?? ""))[0];
   const recent = notes.filter((note) => note.status !== "archived" && note.status !== "completed").slice(0, 3);
+  const showGuestSyncBanner = Boolean(auth?.isLoaded && !auth.isSignedIn && notes.length > 0 && !syncPromptDismissed);
 
   return (
     <Screen tabs>
@@ -51,11 +63,49 @@ function Home() {
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
         </Link>
       </section>}
+      {showGuestSyncBanner && (
+        <div className="mt-5 flex items-start gap-3 rounded-2xl border border-border bg-card p-4">
+          <Laptop className="mt-0.5 size-5 shrink-0 text-sage" />
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">{fr ? "Retrouvez vos pensées sur PC" : "Use your catches on PC too"}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              {fr
+                ? "Vos pensées sont sur cet appareil. Connectez-vous pour les synchroniser avec votre ordinateur."
+                : "Your catches are saved on this device. Sign in to sync them to your Windows PC."}
+            </p>
+            <Link to="/auth" className="mt-2.5 inline-flex rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground">
+              {fr ? "Connecter mon compte" : "Sign in to sync"}
+            </Link>
+          </div>
+          <button
+            type="button"
+            aria-label={fr ? "Ignorer" : "Dismiss"}
+            onClick={() => {
+              setSyncPromptDismissed(true);
+              try { localStorage.setItem("ember.guest-sync-dismissed.v1", "1"); } catch { /* ignore */ }
+            }}
+            className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground"
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
       {recent.length > 0 && <section className="mt-8">
         <div className="mb-2 flex items-center justify-between"><h2 className="text-lg font-semibold">{fr ? 'Récent' : 'Recent'}</h2><Link to="/notes" className="flex min-h-11 items-center gap-1 text-sm text-muted-foreground">{fr ? 'Toutes les pensées' : 'All catches'} <ChevronRight className="size-4" /></Link></div>
         <div className="space-y-2"><AnimatePresence initial={false}>{recent.map((note, index) => <motion.div layout key={note.id} {...listItem(index)} exit={{ opacity: 0, x: 60, height: 0, overflow: "hidden" }} transition={{ duration: 0.24 }}><NoteRow note={note} /></motion.div>)}</AnimatePresence></div>
       </section>}
-      {!recent.length && <p className="mt-8 text-center text-sm text-muted-foreground">{fr ? 'Vos pensées apparaîtront ici.' : 'Your catches will appear here.'}</p>}
+      {!recent.length && !upcoming && (
+        <EmptyState
+          icon={<NotebookPen className="size-5" />}
+          title={fr ? "Aucune pensée pour le moment" : "No catches yet"}
+          description={
+            fr
+              ? "Notez une idée, un bug ou une note vocale — elle reste sur votre appareil dès maintenant."
+              : "Jot down an idea, bug, or voice note — it stays right on this device immediately."
+          }
+          action={{ label: fr ? "Noter une pensée" : "Make your first catch", to: "/capture" }}
+        />
+      )}
     </Screen>
   );
 }

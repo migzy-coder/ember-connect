@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-resolution="portrait">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #303332; }
+      #root { position: absolute; inset: 0; background: #303332; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="23.4" data-width="1080" data-height="1920">
+      <div id="home" data-composition-id="home" data-composition-src="compositions/home.html" data-start="0" data-duration="5" data-track-index="0" data-width="1080" data-height="1920"></div>
+      <div id="catch" data-composition-id="catch" data-composition-src="compositions/catch.html" data-start="4.6" data-duration="5" data-track-index="0" data-width="1080" data-height="1920"></div>
+      <div id="time" data-composition-id="time" data-composition-src="compositions/time.html" data-start="9.2" data-duration="5" data-track-index="0" data-width="1080" data-height="1920"></div>
+      <div id="saved" data-composition-id="saved" data-composition-src="compositions/saved.html" data-start="13.8" data-duration="5" data-track-index="0" data-width="1080" data-height="1920"></div>
+      <div id="ember" data-composition-id="ember" data-composition-src="compositions/ember.html" data-start="18.4" data-duration="5" data-track-index="0" data-width="1080" data-height="1920"></div>
+      <audio id="music" class="clip" src="assets/music/happy-beats-business-moves-vol-9-by-ende-dot-app.mp3" data-start="0" data-duration="23.4" data-track-index="1" data-volume="0.27" data-fade-in="0.5" data-fade-out="1.2"></audio>
+      <audio id="catch-tap" class="clip" src="assets/sfx/click_003.ogg" data-start="3.7" data-duration="0.2" data-track-index="2" data-volume="0.28"></audio>
+      <audio id="save-tap" class="clip" src="assets/sfx/click_003.ogg" data-start="13.1" data-duration="0.2" data-track-index="2" data-volume="0.28"></audio>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

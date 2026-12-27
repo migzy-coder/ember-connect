@@ -1,8 +1,9 @@
 import { EmberThinking } from "@/components/ember/EmberThinking";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useAuth } from "@clerk/tanstack-react-start";
-import { Archive, Bell, Check, Ellipsis, Sparkles, Trash2 } from "lucide-react";
+import { Archive, Bell, Check, Ellipsis, NotebookPen, Sparkles, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { EmptyState } from "@/components/ember/EmptyState";
 import { BackHeader, Screen } from "@/components/ember/Screen";
 import { Pressable } from "@/components/ember/Pressable";
 import { Segmented } from "@/components/ember/Segmented";
@@ -39,7 +40,7 @@ function NoteDetail() {
   const update = (patch: Parameters<typeof notesService.update>[1]) => {
     try { notesService.update(id, patch); setError(""); } catch { setError("This change couldn’t be saved. Please try again."); }
   };
-  if (!note) return <Screen><BackHeader title="Note" to="/notes" backLabel="Notes" /><p className="mt-10 text-muted-foreground">This thought isn’t here anymore.</p><Link to="/notes" className="mt-4 underline">Back to your notes</Link></Screen>;
+  if (!note) return <Screen><BackHeader title="Note" to="/notes" backLabel="Notes" /><EmptyState icon={<NotebookPen className="size-5" />} title="This thought isn’t here anymore" description="It may have been deleted or moved on another device." action={{ label: "Back to your catches", to: "/notes" }} /></Screen>;
   async function generateReflection() {
     if (!note) return;
     setThinking(true);
@@ -47,11 +48,19 @@ function NoteDetail() {
     setPrompts([]);
     try {
       const token = auth ? await auth.getToken().catch(() => null) : null;
+      let guestHeader: Record<string, string> = {};
+      if (!token) {
+        try {
+          const gid = localStorage.getItem("ember.guest-id.v1") || `g_${Date.now().toString(36)}`;
+          localStorage.setItem("ember.guest-id.v1", gid);
+          guestHeader = { "x-ember-guest": gid };
+        } catch { /* ignore */ }
+      }
       const response = await fetch("/api/ai/reflection", {
         method: "POST",
         headers: {
           "content-type": "application/json",
-          ...(token ? { authorization: `Bearer ${token}` } : {}),
+          ...(token ? { authorization: `Bearer ${token}` } : guestHeader),
         },
         body: JSON.stringify({ title: note.title, body: note.body }),
       });

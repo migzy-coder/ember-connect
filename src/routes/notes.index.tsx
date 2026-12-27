@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { ChevronDown, Search, X } from 'lucide-react';
+import { ChevronDown, NotebookPen, Search, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useState } from 'react';
+import { EmptyState } from '@/components/ember/EmptyState';
 import { AppMenu } from '@/components/ember/Menu';
 import { NoteRow } from '@/components/ember/NoteRow';
 import { Pressable } from '@/components/ember/Pressable';
@@ -31,7 +32,18 @@ function Notes() {
  <Segmented<Filter> label={fr ? 'Types de notes' : 'Note types'} value={type} options={[{ id: 'all', label: fr ? 'Tout' : 'All' }, { id: 'idea', label: fr ? 'Idées' : 'Ideas' }, { id: 'bug', label: 'Bugs' }, { id: 'other', label: fr ? 'Autre' : 'Other' }]} onChange={t => void navigate({ to: '.', search: prev => ({ ...prev, type: t }) })} className="mt-3" />
  <div className="my-3 flex items-center justify-between gap-2"><Pressable aria-label={fr ? 'Choisir la liste' : 'Choose list'} onClick={() => setOpen(true)} className="flex min-w-0 items-center gap-2 text-sm"><span className="truncate">{fr ? ({ all: 'Tout', active: 'En cours', pending: 'Pour plus tard', completed: 'Terminées', archived: 'Archivées' } as const)[status] : statuses.find(s => s.id === status)?.label}</span><ChevronDown className="size-3 shrink-0" /><span className="text-muted-foreground">{shown.length}</span></Pressable><select aria-label={fr ? 'Filtrer par destination' : 'Catch destination filter'} value={device} onChange={e => void navigate({ to: '.', search: prev => ({ ...prev, device: e.target.value }) })} className="h-11 max-w-[48%] truncate rounded-lg bg-secondary px-2 text-xs"><option value="all">{fr ? 'Tous les appareils' : 'All destinations'}</option>{devices.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
  <div className="space-y-3"><AnimatePresence initial={false}>{shown.map((n, i) => <motion.div layout key={n.id} {...listItem(i)} exit={{ opacity: 0, x: 60, height: 0, overflow: "hidden" }} transition={{ duration: 0.24 }}><NoteRow note={n} /></motion.div>)}</AnimatePresence></div>
- {!shown.length && <div className="my-16 text-center"><p className="text-lg font-medium">{fr ? 'Aucune pensée pour le moment' : 'No catches here yet'}</p><Link to="/capture" className="mt-4 inline-block text-sm underline underline-offset-4">{fr ? 'Noter une pensée' : 'Catch a thought'}</Link></div>}
+ {!shown.length && (
+   <EmptyState
+     icon={<NotebookPen className="size-5" />}
+     title={q || type !== 'all' || status !== 'all' || device !== 'all' ? (fr ? 'Aucun résultat' : 'No matching catches') : (fr ? 'Aucune pensée pour le moment' : 'No catches here yet')}
+     description={q || type !== 'all' || status !== 'all' || device !== 'all' ? (fr ? 'Essayez de réinitialiser vos filtres ou votre recherche.' : 'Try clearing your search or filters to see your catches.') : (fr ? 'Capturez une idée, un bug ou un rappel en quelques secondes.' : 'Capture an idea, bug, or reminder in seconds.')}
+     action={
+       q || type !== 'all' || status !== 'all' || device !== 'all'
+         ? { label: fr ? 'Réinitialiser les filtres' : 'Clear filters', onClick: () => void navigate({ to: '.', search: {} }) }
+         : { label: fr ? 'Noter une pensée' : 'Catch a thought', to: '/capture' }
+     }
+   />
+ )}
  <Sheet open={open} onClose={() => setOpen(false)} title={fr ? 'Vos pensées' : 'Your catches'}>{statuses.map(s => <Pressable key={s.id} onClick={() => { void navigate({ to: '.', search: prev => ({ ...prev, status: s.id }) }); setOpen(false); }} className="flex w-full justify-between py-3 text-left"><span>{fr ? ({ all: 'Tout', active: 'En cours', pending: 'Pour plus tard', completed: 'Terminées', archived: 'Archivées' } as const)[s.id] : s.label}</span><span className="text-sm text-muted-foreground">{notes.filter(n => s.id === 'all' || n.status === s.id).length}</span></Pressable>)}</Sheet>
  </Screen>;
 }

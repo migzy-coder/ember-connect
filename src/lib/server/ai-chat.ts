@@ -36,11 +36,25 @@ type NotePayload = {
 };
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+const guestBuckets = new Map<string, { count: number; resetAt: number }>();
+
 function checkRateLimit(key: string, limit = 20, windowMs = 60_000): boolean {
   const now = Date.now();
   const cur = rateBuckets.get(key);
   if (!cur || now > cur.resetAt) {
     rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (cur.count >= limit) return false;
+  cur.count += 1;
+  return true;
+}
+
+function checkGuestQuota(key: string, limit = 4, windowMs = 86_400_000): boolean {
+  const now = Date.now();
+  const cur = guestBuckets.get(key);
+  if (!cur || now > cur.resetAt) {
+    guestBuckets.set(key, { count: 1, resetAt: now + windowMs });
     return true;
   }
   if (cur.count >= limit) return false;
@@ -75,8 +89,20 @@ export async function handleAiChat(request: Request, env: Env): Promise<Response
   if (!env.CLERK_SECRET_KEY || !env.CLERK_PUBLISHABLE_KEY) return jsonResponse({ error: "Sign-in is not available right now." }, 503);
 
   const userId = await authorizeUser(request, env, origin);
-  if (!userId) return jsonResponse({ error: "Please sign in to talk with Ember AI." }, 401);
-  if (!checkRateLimit(userId)) return jsonResponse({ error: "Too many AI requests. Please wait a minute." }, 429);
+  if (userId) {
+    if (!checkRateLimit(userId)) return jsonResponse({ error: "Too many AI requests. Please wait a minute." }, 429);
+  } else {
+    const guestId = request.headers.get("x-ember-guest")?.trim().slice(0, 64) || request.headers.get("cf-connecting-ip") || "guest";
+    if (!checkGuestQuota(guestId, 4)) {
+      return jsonResponse(
+        { error: "You’ve used your 4 free AI questions. Sign in to keep chatting and sync to your PC.", guestLimitReached: true },
+        401,
+      );
+    }
+    if (!checkRateLimit(`guest:${guestId}`, 10)) {
+      return jsonResponse({ error: "Too many AI requests. Please wait a minute." }, 429);
+    }
+  }
   if (!hasAnyAiKey(env)) return jsonResponse({ error: "Ember AI is not configured yet." }, 503);
 
   let input: {
