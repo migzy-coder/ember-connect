@@ -4,7 +4,7 @@ import { applySyncedRevisions, hydrateNoteMedia, mergeSyncedNotes, type Note } f
 import type { SyncChange, SyncProvider, SyncPushResult } from "./integrations/contracts";
 
 const BATCH_SIZE = 25;
-let accountScope = "guest";
+let accountScope = typeof window !== "undefined" ? (localStorageAdapter.get("ember.last-user-id.v1") || "guest") : "guest";
 const listeners = new Set<() => void>();
 let transport: SyncProvider | null = null;
 let flushTimer: ReturnType<typeof setTimeout> | null = null;

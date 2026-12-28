@@ -261,7 +261,7 @@ function schedule() {
     const today = new Date(now).toISOString().slice(0, 10);
     const key = `${note.id}:${today}`;
     if (due <= now) {
-      if (localDevice.kind !== "computer" && due > now - 10 * 60_000 && notified[key] !== true) {
+      if (localDevice.kind !== "computer" && notified[key] !== true && notified[note.id] !== true) {
         void notify(note.id, note.title, note.body || "Your reminder is due.");
       }
       continue;

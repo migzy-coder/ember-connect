@@ -50,7 +50,7 @@ export interface NotesService {
 
 let cache: Note[] | null = null;
 const listeners = new Set<() => void>();
-let accountScope = "guest";
+let accountScope = typeof window !== "undefined" ? (localStorageAdapter.get("ember.last-user-id.v1") || "guest") : "guest";
 
 function storageKey() { return `ember.notes.v2.${accountScope}`; }
 

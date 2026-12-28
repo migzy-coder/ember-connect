@@ -1,24 +1,34 @@
-const CACHE = "ember-shell-v4";
+const CACHE = "__EMBER_CACHE_NAME__";
+const PRECACHE_ASSETS = /* __EMBER_PRECACHE_ASSETS__ */ [];
 const SHELL = [
-  "/",
   "/home",
   "/notes",
   "/capture",
+  "/voice",
   "/ai",
   "/profile",
+  "/auth",
   "/download",
   "/manifest.webmanifest",
   "/icon-192.png",
   "/icon-512.png",
   "/animations/404.json",
   "/animations/loading.json",
+  ...PRECACHE_ASSETS,
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => Promise.allSettled(SHELL.map((url) => cache.add(url))))
+      .then((cache) =>
+        Promise.allSettled(
+          SHELL.map(async (url) => {
+            const res = await fetch(new Request(url, { cache: "reload" }));
+            if (res.ok && !res.redirected) await cache.put(url, res);
+          }),
+        ),
+      )
       .then(() => self.skipWaiting()),
   );
 });
@@ -84,16 +94,22 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) void caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
+          if (response.ok && !response.redirected) {
+            void caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
+          }
           return response;
         })
-        .catch(
-          async () =>
+        .catch(async () => {
+          if (url.pathname === "/") {
+            const home = await caches.match("/home");
+            if (home) return home;
+          }
+          return (
             (await caches.match(request, { ignoreSearch: true })) ||
             (await caches.match("/home")) ||
-            (await caches.match("/")) ||
-            Response.error(),
-        ),
+            Response.error()
+          );
+        }),
     );
     return;
   }
