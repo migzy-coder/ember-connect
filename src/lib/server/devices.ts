@@ -22,13 +22,21 @@ export async function handleDevices(request: Request, env: ServerEnv): Promise<R
       .prepare("SELECT device_id, name, kind, platform, last_seen_at FROM ember_devices WHERE user_id = ? ORDER BY last_seen_at DESC LIMIT 25")
       .bind(auth.userId)
       .all<{ device_id: string; name: string; kind: string; platform: string; last_seen_at: string }>();
-    const devices: RegisteredDevice[] = rows.results.map((r) => ({
-      id: r.device_id,
-      name: r.name,
-      kind: r.kind === "computer" ? "computer" : "phone",
-      ...(r.platform ? { platform: r.platform } : {}),
-      lastSeenAt: r.last_seen_at,
-    }));
+    const seen = new Set<string>();
+    const devices: RegisteredDevice[] = [];
+    for (const r of rows.results) {
+      const kind = r.kind === "computer" ? "computer" : "phone";
+      const key = `${kind}:${r.name.toLowerCase()}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      devices.push({
+        id: r.device_id,
+        name: r.name,
+        kind,
+        ...(r.platform ? { platform: r.platform } : {}),
+        lastSeenAt: r.last_seen_at,
+      });
+    }
     return jsonResponse({ devices });
   }
 
@@ -60,8 +68,8 @@ export async function handleDevices(request: Request, env: ServerEnv): Promise<R
       .prepare("INSERT INTO ember_devices (user_id, device_id, name, kind, platform, last_seen_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, device_id) DO UPDATE SET name = excluded.name, kind = excluded.kind, platform = excluded.platform, last_seen_at = excluded.last_seen_at")
       .bind(auth.userId, id, name, kind, platform, now),
     db
-      .prepare("DELETE FROM ember_devices WHERE user_id = ? AND name = ? AND kind = ? AND platform = ? AND device_id != ?")
-      .bind(auth.userId, name, kind, platform, id),
+      .prepare("DELETE FROM ember_devices WHERE user_id = ? AND name = ? AND kind = ? AND device_id != ?")
+      .bind(auth.userId, name, kind, id),
   ]);
 
   return jsonResponse({ device: { id, name, kind, platform: platform || undefined, lastSeenAt: now } });

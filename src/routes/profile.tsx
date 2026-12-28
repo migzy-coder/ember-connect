@@ -1,14 +1,14 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { ChevronRight, Download, LogIn, LogOut, Palette, Pencil, ShieldCheck, UserRound, Heart, ChartNoAxesCombined, Sparkles } from 'lucide-react';
+import { ChevronRight, Download, Laptop, LogIn, LogOut, Palette, Pencil, ShieldCheck, Smartphone, Trash2, UserRound, Heart, ChartNoAxesCombined, Sparkles } from 'lucide-react';
 import { useState } from 'react';
-import { useClerk, useUser } from '@clerk/tanstack-react-start';
+import { useAuth, useClerk, useUser } from '@clerk/tanstack-react-start';
 import { LargeTitle, Screen } from '@/components/ember/Screen';
 import { Pressable } from '@/components/ember/Pressable';
 import { Segmented } from '@/components/ember/Segmented';
 import { Sheet } from '@/components/ember/Sheet';
 import { pageHead } from '@/components/ember/meta';
 import { setThemePref, useThemePref, type ThemePref } from '@/lib/theme';
-import { getLocalDevice, setDevicePlace, useDevicePlace, useWorkspace, workspaceService, type DevicePlace } from '@/lib/platform/workspace';
+import { getLocalDevice, removeSyncedDevice, setDevicePlace, useCatchDevices, useDevicePlace, useWorkspace, workspaceService, type DevicePlace } from '@/lib/platform/workspace';
 import { useLocale } from '@/lib/locale';
 import { checkForAppUpdate } from '@/lib/app-updater';
 import { updateDesktopPrefs, useDesktopPrefs } from '@/lib/desktop-prefs';
@@ -63,6 +63,9 @@ function ProfilePage({ accountName, email, accountLoading = false, signedIn = fa
   const isTauriDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
   const isDesktop = isTauriDesktop || (typeof window !== 'undefined' && (window.location.hostname === 'desktop.ember.miguelyango.com' || getLocalDevice().kind === 'computer'));
   const devicePlace = useDevicePlace();
+  const auth = import.meta.env['VITE_CLERK_PUBLISHABLE_KEY'] ? useAuth() : null;
+  const connectedDevices = useCatchDevices().filter((d) => d.id !== 'all');
+  const localDeviceId = getLocalDevice().id;
   const entries = [
     { to: '/download', title: fr ? 'Télécharger Ember' : 'Get Ember apps', subtitle: fr ? 'Windows (.exe) et mobile' : 'Windows (.exe) & mobile install', icon: Download },
     { to: '/plans', title: fr ? 'Offres' : 'Plans', subtitle: fr ? 'Toutes les fonctions sont gratuites pendant les retours' : 'All features free during feedback', icon: Sparkles },
@@ -104,6 +107,42 @@ function ProfilePage({ accountName, email, accountLoading = false, signedIn = fa
       )}
     </section>
     <section className="py-6"><h2 className="mb-3 flex items-center gap-2 text-sm font-semibold"><Palette className="size-4 text-sage" /> {fr ? 'Apparence' : 'Appearance'}</h2><Segmented<ThemePref> label={fr ? 'Apparence' : 'Appearance'} value={theme} onChange={setThemePref} options={[{ id: 'light', label: fr ? 'Clair' : 'Light' }, { id: 'dark', label: 'Sombre' }, { id: 'system', label: fr ? 'Automatique' : 'Automatic' }]} /></section>
+    <section className="border-b border-border py-5">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-sm font-semibold">
+          {fr ? `Appareils connectés (${connectedDevices.length})` : `Connected devices (${connectedDevices.length})`}
+        </h2>
+      </div>
+      <div className="space-y-2">
+        {connectedDevices.map((d) => {
+          const Icon = d.kind === 'phone' ? Smartphone : Laptop;
+          const isCurrent = d.id === localDeviceId || (connectedDevices.length === 1 && d.id === 'phone');
+          return (
+            <div key={d.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-sm">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Icon className="size-4 shrink-0 text-sage" />
+                <span className="truncate font-medium">{d.name}</span>
+                {isCurrent && (
+                  <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] text-muted-foreground">
+                    {fr ? 'Cet appareil' : 'This device'}
+                  </span>
+                )}
+              </div>
+              {!isCurrent && auth && (
+                <button
+                  type="button"
+                  aria-label={fr ? `Retirer ${d.name}` : `Remove ${d.name}`}
+                  onClick={() => void removeSyncedDevice(d.id, auth.getToken)}
+                  className="grid size-8 shrink-0 place-items-center rounded-lg text-muted-foreground hover:text-bug"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
     {isDesktop && (
       <section className="space-y-3 border-t border-border py-5">
         <h2 className="text-sm font-semibold">{fr ? 'Lieu de ce PC' : 'This PC’s place'}</h2>

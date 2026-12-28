@@ -123,6 +123,22 @@ export const workspaceService = {
   clearSyncedDevices() { write({ ...read(), syncedDevices: [] }); },
 };
 
+export async function removeSyncedDevice(deviceId: string, getToken: () => Promise<string | null>): Promise<void> {
+  if (typeof window === 'undefined') return;
+  write({ ...read(), syncedDevices: read().syncedDevices.filter((d) => d.id !== deviceId) });
+  try {
+    const token = await getToken();
+    if (!token) return;
+    await fetch('/api/devices', {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ id: deviceId }),
+    });
+  } catch (err) {
+    console.warn('Device removal deferred', err);
+  }
+}
+
 export function getDevicePlace(deviceId?: string): DevicePlace | null {
   if (typeof window === 'undefined') return null;
   const id = deviceId ?? getLocalDevice().id;

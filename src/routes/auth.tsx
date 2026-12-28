@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { SignIn, SignUp, useAuth, useClerk } from "@clerk/tanstack-react-start";
+import { useAuth, useClerk, useSignIn, useSignUp } from "@clerk/tanstack-react-start";
 import { Logo } from "@/components/ember/Logo";
 import { BackHeader, Screen } from "@/components/ember/Screen";
+import { Pressable } from "@/components/ember/Pressable";
 import { Segmented } from "@/components/ember/Segmented";
 import { pageHead } from "@/components/ember/meta";
 import { useLocale } from "@/lib/locale";
@@ -15,6 +16,15 @@ export const Route = createFileRoute("/auth")({
   head: () => pageHead("Your account", "Sign in or create your private Ember account."),
   component: Auth,
 });
+
+function extractClerkError(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "errors" in err) {
+    const errors = (err as { errors?: Array<{ longMessage?: string; message?: string }> }).errors;
+    const msg = errors?.[0]?.longMessage || errors?.[0]?.message;
+    if (msg) return msg;
+  }
+  return err instanceof Error ? err.message : fallback;
+}
 
 function Auth() {
   const { locale } = useLocale();
@@ -39,13 +49,13 @@ function Auth() {
           {redirect === "/capture"
             ? fr ? "Enregistrez votre pensée." : "Save your catch."
             : mode === "signup"
-              ? fr ? "Créer votre compte." : "A place of your own."
+              ? fr ? "Créer votre compte." : "Create your account."
               : fr ? "Bon retour." : "Welcome back."}
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
           {fr
             ? "Pas besoin de compte Google : inscrivez-vous avec votre nom, e-mail et mot de passe, ou continuez avec Google."
-            : "No Google account needed — create an account with your name, email, and password, or continue with Google."}
+            : "No Google account needed — sign up with your name, email, and password, or continue with Google."}
         </p>
       </div>
       <div className="mt-6">
@@ -59,7 +69,7 @@ function Auth() {
           ]}
         />
       </div>
-      <div className="mt-6 flex justify-center pb-8">
+      <div className="mt-6 pb-8">
         {configured ? (
           <ConfiguredAuth mode={mode} redirect={redirect} fr={fr} />
         ) : (
@@ -75,6 +85,23 @@ function Auth() {
 function ConfiguredAuth({ mode, redirect, fr }: { mode: "signup" | "login"; redirect: string; fr: boolean }) {
   const { isLoaded, isSignedIn } = useAuth();
   const { signOut } = useClerk();
+  const { signUp } = useSignUp();
+  const { signIn } = useSignIn();
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    setError("");
+    setVerifying(false);
+    setCode("");
+  }, [mode]);
+
   if (isLoaded && isSignedIn) {
     return (
       <div className="w-full space-y-3 rounded-2xl border border-border bg-card p-5">
@@ -93,9 +120,213 @@ function ConfiguredAuth({ mode, redirect, fr }: { mode: "signup" | "login"; redi
       </div>
     );
   }
-  return mode === "signup" ? (
-    <SignUp routing="hash" signInUrl="/auth?mode=login" forceRedirectUrl={redirect} fallbackRedirectUrl={redirect} />
-  ) : (
-    <SignIn routing="hash" signUpUrl="/auth?mode=signup" forceRedirectUrl={redirect} fallbackRedirectUrl={redirect} />
+
+  const handleGoogle = async () => {
+    setError("");
+    try {
+      const { error: ssoErr } = await signIn.sso({
+        strategy: "oauth_google",
+        redirectUrl: redirect,
+        redirectCallbackUrl: "/auth",
+      });
+      if (ssoErr) setError(extractClerkError(ssoErr, fr ? "Connexion Google impossible." : "Could not start Google sign-in."));
+    } catch (err) {
+      setError(extractClerkError(err, fr ? "Connexion Google impossible." : "Could not start Google sign-in."));
+    }
+  };
+
+  const handleSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = name.trim();
+    if (!cleanName) { setError(fr ? "Entrez votre nom." : "Enter your name."); return; }
+    if (!email.trim()) { setError(fr ? "Entrez votre e-mail." : "Enter your email."); return; }
+    if (password.length < 8) { setError(fr ? "Mot de passe : 8 caractères minimum." : "Password must be at least 8 characters."); return; }
+    setSubmitting(true);
+    setError("");
+    try {
+      const [firstName, ...rest] = cleanName.split(/\s+/);
+      const lastName = rest.join(" ");
+      const { error: createErr } = await signUp.password({
+        firstName: firstName ?? cleanName,
+        ...(lastName ? { lastName } : {}),
+        emailAddress: email.trim(),
+        password,
+      });
+      if (createErr) {
+        setError(extractClerkError(createErr, fr ? "Impossible de créer le compte." : "Could not create your account."));
+        return;
+      }
+      if (signUp.status === "complete") {
+        await signUp.finalize({ navigate: async () => { window.location.assign(redirect); } });
+        return;
+      }
+      const { error: sendErr } = await signUp.verifications.sendEmailCode();
+      if (sendErr) {
+        setError(extractClerkError(sendErr, fr ? "Impossible d’envoyer le code." : "Could not send verification code."));
+        return;
+      }
+      setVerifying(true);
+    } catch (err) {
+      setError(extractClerkError(err, fr ? "Impossible de créer le compte." : "Could not create your account."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError("");
+    try {
+      const { error: verifyErr } = await signUp.verifications.verifyEmailCode({ code: code.trim() });
+      if (verifyErr) {
+        setError(extractClerkError(verifyErr, fr ? "Code invalide ou expiré." : "Invalid or expired verification code."));
+        return;
+      }
+      if (signUp.status === "complete") {
+        await signUp.finalize({ navigate: async () => { window.location.assign(redirect); } });
+        return;
+      }
+      setError(fr ? "Vérification supplémentaire requise." : "Additional verification is required.");
+    } catch (err) {
+      setError(extractClerkError(err, fr ? "Vérification impossible." : "Verification failed."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSignIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError("");
+    try {
+      const { error: signInErr } = await signIn.password({
+        emailAddress: email.trim(),
+        password,
+      });
+      if (signInErr) {
+        setError(extractClerkError(signInErr, fr ? "E-mail ou mot de passe incorrect." : "Incorrect email or password."));
+        return;
+      }
+      if (signIn.status === "complete") {
+        await signIn.finalize({ navigate: async () => { window.location.assign(redirect); } });
+        return;
+      }
+      setError(fr ? "Vérification supplémentaire requise." : "Additional verification is required.");
+    } catch (err) {
+      setError(extractClerkError(err, fr ? "E-mail ou mot de passe incorrect." : "Incorrect email or password."));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4 rounded-2xl border border-border bg-card p-5">
+      {verifying ? (
+        <form onSubmit={(e) => void handleVerify(e)} className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            {fr ? `Entrez le code envoyé à ${email}` : `Enter the verification code sent to ${email}`}
+          </p>
+          <input
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder={fr ? "Code à 6 chiffres" : "6-digit code"}
+            className="h-12 w-full rounded-xl border border-border bg-background px-3 text-base text-foreground outline-none"
+          />
+          {error && <p role="alert" className="text-xs text-bug">{error}</p>}
+          <Pressable type="submit" disabled={submitting || !code.trim()} className="w-full rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+            {submitting ? (fr ? "Vérification…" : "Verifying…") : (fr ? "Confirmer mon compte" : "Verify & continue")}
+          </Pressable>
+        </form>
+      ) : mode === "signup" ? (
+        <form onSubmit={(e) => void handleSignUp(e)} className="space-y-3">
+          <label className="block text-xs font-medium text-muted-foreground">
+            {fr ? "Nom complet" : "Full name"}
+            <input
+              type="text"
+              autoComplete="name"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder={fr ? "Votre nom" : "Your name"}
+              className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none"
+            />
+          </label>
+          <label className="block text-xs font-medium text-muted-foreground">
+            {fr ? "Adresse e-mail" : "Email"}
+            <input
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none"
+            />
+          </label>
+          <label className="block text-xs font-medium text-muted-foreground">
+            {fr ? "Mot de passe" : "Password"}
+            <input
+              type="password"
+              autoComplete="new-password"
+              required
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder={fr ? "8 caractères minimum" : "At least 8 characters"}
+              className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none"
+            />
+          </label>
+          {error && <p role="alert" className="text-xs text-bug">{error}</p>}
+          <Pressable type="submit" disabled={submitting} className="w-full rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+            {submitting ? (fr ? "Création…" : "Creating account…") : (fr ? "Créer mon compte" : "Create account")}
+          </Pressable>
+        </form>
+      ) : (
+        <form onSubmit={(e) => void handleSignIn(e)} className="space-y-3">
+          <label className="block text-xs font-medium text-muted-foreground">
+            {fr ? "Adresse e-mail" : "Email"}
+            <input
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none"
+            />
+          </label>
+          <label className="block text-xs font-medium text-muted-foreground">
+            {fr ? "Mot de passe" : "Password"}
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none"
+            />
+          </label>
+          {error && <p role="alert" className="text-xs text-bug">{error}</p>}
+          <Pressable type="submit" disabled={submitting} className="w-full rounded-xl bg-primary py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+            {submitting ? (fr ? "Connexion…" : "Signing in…") : (fr ? "Se connecter" : "Sign in")}
+          </Pressable>
+        </form>
+      )}
+
+      <div className="relative py-1 text-center text-xs text-muted-foreground">
+        <span className="bg-card px-2">{fr ? "ou" : "or"}</span>
+      </div>
+      <Pressable
+        onClick={() => void handleGoogle()}
+        className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-secondary/60 py-3 text-sm font-medium text-foreground"
+      >
+        {fr ? "Continuer avec Google" : "Continue with Google"}
+      </Pressable>
+    </div>
   );
 }
