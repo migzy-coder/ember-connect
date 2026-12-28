@@ -55,10 +55,14 @@ export async function handleDevices(request: Request, env: ServerEnv): Promise<R
   const platform = typeof body.platform === "string" ? body.platform.trim().slice(0, 40) : "";
   const now = new Date().toISOString();
 
-  await db
-    .prepare("INSERT INTO ember_devices (user_id, device_id, name, kind, platform, last_seen_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, device_id) DO UPDATE SET name = excluded.name, kind = excluded.kind, platform = excluded.platform, last_seen_at = excluded.last_seen_at")
-    .bind(auth.userId, id, name, kind, platform, now)
-    .run();
+  await db.batch([
+    db
+      .prepare("INSERT INTO ember_devices (user_id, device_id, name, kind, platform, last_seen_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, device_id) DO UPDATE SET name = excluded.name, kind = excluded.kind, platform = excluded.platform, last_seen_at = excluded.last_seen_at")
+      .bind(auth.userId, id, name, kind, platform, now),
+    db
+      .prepare("DELETE FROM ember_devices WHERE user_id = ? AND name = ? AND kind = ? AND platform = ? AND device_id != ?")
+      .bind(auth.userId, name, kind, platform, id),
+  ]);
 
   return jsonResponse({ device: { id, name, kind, platform: platform || undefined, lastSeenAt: now } });
 }

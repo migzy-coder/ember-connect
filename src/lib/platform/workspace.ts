@@ -44,13 +44,26 @@ function write(next: Workspace) {
   listeners.forEach(l => l());
 }
 
+function computeStableDeviceId(kind: 'phone' | 'computer', platform: string, name: string): string {
+  const parts = [
+    kind,
+    platform,
+    name,
+    typeof navigator !== 'undefined' ? navigator.platform : '',
+    typeof navigator !== 'undefined' ? String(navigator.hardwareConcurrency ?? '') : '',
+    typeof screen !== 'undefined' ? `${screen.width}x${screen.height}` : '',
+    typeof Intl !== 'undefined' ? Intl.DateTimeFormat().resolvedOptions().timeZone : '',
+  ].join('|');
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < parts.length; i += 1) {
+    hash ^= parts.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `dev_${(hash >>> 0).toString(36)}`;
+}
+
 export function getLocalDevice(): CatchDevice {
   if (typeof window === 'undefined') return { id: 'phone', name: 'This device', kind: 'phone' };
-  let id = localStorageAdapter.get(DEVICE_ID_KEY);
-  if (!id) {
-    id = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `dev_${Date.now().toString(36)}`;
-    localStorageAdapter.set(DEVICE_ID_KEY, id);
-  }
   const isTauri = '__TAURI_INTERNALS__' in window;
   const isDesktopHost = window.location.hostname === 'desktop.ember.miguelyango.com';
   const ua = navigator.userAgent || '';
@@ -62,7 +75,14 @@ export function getLocalDevice(): CatchDevice {
   else if (/iPad/i.test(ua)) name = 'iPad';
   else if (/Android/i.test(ua)) name = 'Android Phone';
   else if (/Macintosh|Mac OS/i.test(ua)) name = 'Mac';
-  return { id, name, kind, platform: isTauri ? 'tauri' : 'web' };
+  const platform = isTauri ? 'tauri' : 'web';
+  const stableId = computeStableDeviceId(kind, platform, name);
+  const stored = localStorageAdapter.get(DEVICE_ID_KEY);
+  const id = stored && stored.startsWith('dev_') ? stored : stableId;
+  if (stored !== id) {
+    localStorageAdapter.set(DEVICE_ID_KEY, id);
+  }
+  return { id, name, kind, platform };
 }
 
 export async function syncDevices(getToken: () => Promise<string | null>): Promise<void> {
