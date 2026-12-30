@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Crown,
+  Eye,
+  EyeOff,
   Laptop,
   LogOut,
   MessageSquareHeart,
@@ -57,6 +59,7 @@ function KingConsole() {
   const [tab, setTab] = useState<Tab>("overview");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
@@ -234,14 +237,24 @@ function KingConsole() {
           </label>
           <label className="block text-xs font-medium text-muted-foreground">
             Password
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none"
-            />
+            <div className="relative mt-1">
+              <input
+                type={showPassword ? "text" : "password"}
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="h-11 w-full rounded-xl border border-border bg-background pr-11 pl-3 text-sm text-foreground outline-none"
+              />
+              <button
+                type="button"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted-foreground hover:text-foreground"
+              >
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+              </button>
+            </div>
           </label>
           {loginError && <p role="alert" className="text-xs text-bug">{loginError}</p>}
           <button type="submit" className="h-11 w-full rounded-xl bg-primary text-sm font-semibold text-primary-foreground">

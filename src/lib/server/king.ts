@@ -79,7 +79,7 @@ export async function handleKingApi(request: Request, env: ServerEnv, pathname: 
   if (pathname === "/api/king/login") {
     if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
     const adminEmail = env.KING_ADMIN_EMAIL?.trim().toLowerCase();
-    const adminPassword = env.KING_ADMIN_PASSWORD;
+    const adminPassword = env.KING_ADMIN_PASSWORD?.trim();
     const secret = sessionSecret(env);
     if (!adminEmail || !adminPassword || !secret) {
       return jsonResponse({ error: "King admin credentials are not configured on the server." }, 503);
