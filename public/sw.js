@@ -1,5 +1,44 @@
 const CACHE = "__EMBER_CACHE_NAME__";
+const SENTRY_DSN = "__EMBER_SENTRY_DSN__";
 const PRECACHE_ASSETS = /* __EMBER_PRECACHE_ASSETS__ */ [];
+
+function reportSwError(err, kind) {
+  try {
+    if (!SENTRY_DSN || SENTRY_DSN.startsWith("__")) return;
+    const parsed = new URL(SENTRY_DSN);
+    const projectId = parsed.pathname.replace(/^\/+/, "");
+    const publicKey = parsed.username;
+    if (!projectId || !publicKey) return;
+    const endpoint = `${parsed.protocol}//${parsed.host}/api/${projectId}/envelope/?sentry_key=${encodeURIComponent(publicKey)}&sentry_version=7`;
+    const eventId = (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}${Math.random().toString(16).slice(2)}`).replace(/-/g, "").slice(0, 32);
+    const msg = err && typeof err === "object" && "message" in err ? String(err.message) : String(err || kind);
+    const stack = err && typeof err === "object" && "stack" in err ? String(err.stack) : "";
+    const payload =
+      JSON.stringify({ event_id: eventId, sent_at: new Date().toISOString() }) +
+      "\n" +
+      JSON.stringify({ type: "event" }) +
+      "\n" +
+      JSON.stringify({
+        event_id: eventId,
+        platform: "javascript",
+        level: "error",
+        logger: "service-worker",
+        exception: {
+          values: [{ type: kind || "ServiceWorkerError", value: msg, stacktrace: stack ? { frames: [{ filename: "sw.js", function: stack.slice(0, 400) }] } : undefined }],
+        },
+      });
+    void fetch(endpoint, { method: "POST", body: payload }).catch(() => {});
+  } catch {
+    /* Never crash the service worker while reporting an error. */
+  }
+}
+
+self.addEventListener("error", (event) => {
+  reportSwError(event.error || event.message, "ServiceWorkerError");
+});
+self.addEventListener("unhandledrejection", (event) => {
+  reportSwError(event.reason, "ServiceWorkerUnhandledRejection");
+});
 const SHELL = [
   "/home",
   "/notes",

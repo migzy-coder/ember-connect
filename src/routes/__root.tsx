@@ -17,6 +17,7 @@ import { TabBar, TAB_PATHS } from "@/components/ember/TabBar";
 import { WelcomeIntro } from "@/components/ember/WelcomeIntro";
 import { NavigationMotion } from "@/components/ember/NavigationMotion";
 import { StateAnimation } from "@/components/ember/StateAnimation";
+import { captureSentryException } from "@/lib/sentry";
 import { applyTheme, getThemePref, themeBootScript } from "@/lib/theme";
 
 import appCss from "../styles.css?url";
@@ -52,6 +53,7 @@ function NotFoundComponent() {
 
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
+  captureSentryException(error);
   const router = useRouter();
 
   return (
