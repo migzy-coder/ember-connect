@@ -27,6 +27,7 @@ import { createHttpSyncProvider, getSyncCursor, setSyncAccountScope, setSyncCurs
 import { getLocalDevice, setDevicePlace, syncDevices, useDevicePlace, workspaceService, type DevicePlace } from "@/lib/platform/workspace";
 import { ensurePushSubscription, setPushContext } from "@/lib/push-client";
 import { checkForNativeDesktopUpdate } from "@/lib/app-updater";
+import { syncAppConfig } from "@/lib/app-config";
 import { LocaleProvider } from "@/lib/locale";
 import { Bell, FileText, Folder, LayoutDashboard, Plus, Settings, Sparkles } from "lucide-react";
 
@@ -143,13 +144,20 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const { pathname } = useLocation();
+  const router = useRouter();
+  const kingHost = typeof window !== "undefined" && window.location.hostname === "king.ember.miguelyango.com";
+  const isKingRoute = kingHost || pathname === "/king" || pathname.startsWith("/king/");
   const desktopHost = typeof window !== "undefined" && window.location.hostname === "desktop.ember.miguelyango.com";
-  const isDesktop = typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || desktopHost);
+  const isDesktop = typeof window !== "undefined" && !isKingRoute && ("__TAURI_INTERNALS__" in window || desktopHost);
   useEffect(() => {
+    if (kingHost && pathname !== "/king") {
+      void router.navigate({ to: "/king", replace: true });
+      return;
+    }
     if (!desktopHost) return;
     const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.matchMedia("(max-width: 720px)").matches;
     if (mobile && !("__TAURI_INTERNALS__" in window)) window.location.replace(`https://ember.miguelyango.com${window.location.pathname}${window.location.search}${window.location.hash}`);
-  }, [desktopHost]);
+  }, [desktopHost, kingHost, pathname, router]);
   useEffect(() => {
     applyTheme(getThemePref());
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -195,8 +203,10 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <MotionConfig reducedMotion="user">
         <Toaster position="top-center" />
-        <WelcomeIntro />
-        {isDesktop ? <div className="desktop-workspace">
+        {!isKingRoute && <WelcomeIntro />}
+        {isKingRoute ? (
+          <Outlet />
+        ) : isDesktop ? <div className="desktop-workspace">
           <aside className="desktop-sidebar">
             <Link to="/home" className="desktop-brand">Ember</Link>
             <p className="desktop-nav-label">WORKSPACE</p>
@@ -310,6 +320,7 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
       };
 
       void syncDevices(getToken);
+      void syncAppConfig(getToken);
       void ensurePushSubscription(getToken, localDevice.id);
       void synchronize();
       void connectWs();
@@ -350,6 +361,7 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
       setPushContext(null, null);
       syncQueue.setTransport(null);
       workspaceService.clearSyncedDevices();
+      void syncAppConfig(null);
     }
     return undefined;
   }, [isLoaded, userId, getToken]);

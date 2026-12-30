@@ -1,9 +1,12 @@
 import { createClerkClient, verifyToken } from "@clerk/backend";
+import { consumeAiDailyQuota, getAppFlags, getAppPlanSettings } from "./app-config-store";
+import type { D1DatabaseLike } from "./db";
 import { generateAiJson, hasAnyAiKey, type AiProviderEnv } from "./ai-provider";
 
 type Env = AiProviderEnv & {
   CLERK_SECRET_KEY?: string;
   CLERK_PUBLISHABLE_KEY?: string;
+  EMBER_DB?: D1DatabaseLike;
 };
 
 const reflectionBuckets = new Map<string, { count: number; resetAt: number }>();
@@ -65,12 +68,25 @@ export async function handleAiReflection(request: Request, env: Env): Promise<Re
   if (!origin || origin !== new URL(request.url).origin) return json({ error: "Request not allowed." }, 403);
   if (!env.CLERK_SECRET_KEY || !env.CLERK_PUBLISHABLE_KEY) return json({ error: "Sign-in is not available right now." }, 503);
 
+  const [flags, planSettings] = await Promise.all([
+    getAppFlags(env.EMBER_DB),
+    getAppPlanSettings(env.EMBER_DB),
+  ]);
+  if (!flags.aiEnabled) {
+    return json({ error: "Ember AI is currently paused by the administrator." }, 503);
+  }
+
   const uid = await authorizeReflectionUser(request, env, origin);
   if (uid) {
     if (!checkReflectionRateLimit(uid)) return json({ error: "Too many reflection requests. Please wait a minute." }, 429);
+    const quota = await consumeAiDailyQuota(env.EMBER_DB, `user:${uid}`, planSettings.aiDailyLimit);
+    if (!quota.allowed) {
+      return json({ error: `Daily AI limit reached (${quota.limit} questions/day). Try again tomorrow.` }, 429);
+    }
   } else {
     const guestId = request.headers.get("x-ember-guest")?.trim().slice(0, 64) || request.headers.get("cf-connecting-ip") || "guest";
-    if (!checkGuestReflectionQuota(guestId, 4)) {
+    const quota = await consumeAiDailyQuota(env.EMBER_DB, `guest:${guestId}`, 4);
+    if (!quota.allowed || !checkGuestReflectionQuota(guestId, 4)) {
       return json({ error: "Free guest limit reached. Sign in to continue reflecting and sync to your PC.", guestLimitReached: true }, 401);
     }
     if (!checkReflectionRateLimit(`guest:${guestId}`, 8)) {

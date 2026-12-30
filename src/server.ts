@@ -6,6 +6,8 @@ import { handleClerkWebhook } from "./lib/server/clerk-webhook";
 import { handleAiChat } from "./lib/server/ai-chat";
 import { handleAiReflection } from "./lib/server/ai-reflection";
 import { handleDevices } from "./lib/server/devices";
+import { handleFeedbackSubmit, handlePublicConfig } from "./lib/server/feedback";
+import { handleKingApi } from "./lib/server/king";
 import { handlePush } from "./lib/server/push";
 import { runDueReminderPush } from "./lib/server/reminder-cron";
 import { handleSync } from "./lib/server/sync";
@@ -116,6 +118,9 @@ export default {
     try {
       const url = new URL(request.url);
       if (url.pathname === "/api/download/windows") return await handleWindowsDownload();
+      if (url.pathname.startsWith("/api/king/")) return await handleKingApi(request, env as ServerEnv, url.pathname);
+      if (url.pathname === "/api/config") return await handlePublicConfig(request, env as ServerEnv);
+      if (url.pathname === "/api/feedback") return await handleFeedbackSubmit(request, env as ServerEnv);
       if (url.pathname === "/api/webhooks/clerk") return await handleClerkWebhook(request, env as Parameters<typeof handleClerkWebhook>[1]);
       if (url.pathname === "/api/ai/chat") return await handleAiChat(request, env as Parameters<typeof handleAiChat>[1]);
       if (url.pathname === "/api/ai/reflection") return await handleAiReflection(request, env as Parameters<typeof handleAiReflection>[1]);

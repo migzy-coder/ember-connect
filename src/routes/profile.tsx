@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
-import { ChevronRight, Download, Laptop, LogIn, LogOut, Palette, Pencil, ShieldCheck, Smartphone, Trash2, UserRound, Heart, ChartNoAxesCombined, Sparkles } from 'lucide-react';
+import { ChevronRight, Download, Laptop, LogIn, LogOut, MessageSquareHeart, Palette, Pencil, ShieldCheck, Smartphone, Trash2, UserRound, Heart, ChartNoAxesCombined, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth, useClerk, useUser } from '@clerk/tanstack-react-start';
 import { LargeTitle, Screen } from '@/components/ember/Screen';
@@ -67,6 +67,7 @@ function ProfilePage({ accountName, email, accountLoading = false, signedIn = fa
   const connectedDevices = useCatchDevices().filter((d) => d.id !== 'all');
   const localDeviceId = getLocalDevice().id;
   const entries = [
+    { to: '/feedback', title: fr ? 'Envoyer un avis' : 'Send feedback', subtitle: fr ? 'Commentaire écrit ou message vocal' : 'Written comment or voice note', icon: MessageSquareHeart },
     { to: '/download', title: fr ? 'Télécharger Ember' : 'Get Ember apps', subtitle: fr ? 'Windows (.exe) et mobile' : 'Windows (.exe) & mobile install', icon: Download },
     { to: '/plans', title: fr ? 'Offres' : 'Plans', subtitle: fr ? 'Toutes les fonctions sont gratuites pendant les retours' : 'All features free during feedback', icon: Sparkles },
     { to: '/wrapped', title: fr ? 'Mon année de pensées' : 'My year in catches', subtitle: fr ? 'Vos pensées en perspective' : 'Your thoughts, in perspective', icon: ChartNoAxesCombined },

@@ -1,10 +1,12 @@
 import { createClerkClient, verifyToken } from "@clerk/backend";
-import { jsonResponse } from "./db";
+import { consumeAiDailyQuota, getAppFlags, getAppPlanSettings } from "./app-config-store";
+import { jsonResponse, type D1DatabaseLike } from "./db";
 import { generateAiJson, hasAnyAiKey, type AiProviderEnv } from "./ai-provider";
 
 type Env = AiProviderEnv & {
   CLERK_SECRET_KEY?: string;
   CLERK_PUBLISHABLE_KEY?: string;
+  EMBER_DB?: D1DatabaseLike;
 };
 
 export interface AiChatAction {
@@ -88,12 +90,28 @@ export async function handleAiChat(request: Request, env: Env): Promise<Response
   if (!origin || origin !== new URL(request.url).origin) return jsonResponse({ error: "Request not allowed." }, 403);
   if (!env.CLERK_SECRET_KEY || !env.CLERK_PUBLISHABLE_KEY) return jsonResponse({ error: "Sign-in is not available right now." }, 503);
 
+  const [flags, planSettings] = await Promise.all([
+    getAppFlags(env.EMBER_DB),
+    getAppPlanSettings(env.EMBER_DB),
+  ]);
+  if (!flags.aiEnabled) {
+    return jsonResponse({ error: "Ember AI is currently paused by the administrator." }, 503);
+  }
+
   const userId = await authorizeUser(request, env, origin);
   if (userId) {
     if (!checkRateLimit(userId)) return jsonResponse({ error: "Too many AI requests. Please wait a minute." }, 429);
+    const quota = await consumeAiDailyQuota(env.EMBER_DB, `user:${userId}`, planSettings.aiDailyLimit);
+    if (!quota.allowed) {
+      return jsonResponse(
+        { error: `Daily AI limit reached (${quota.limit} questions/day). Try again tomorrow.`, dailyLimitReached: true },
+        429,
+      );
+    }
   } else {
     const guestId = request.headers.get("x-ember-guest")?.trim().slice(0, 64) || request.headers.get("cf-connecting-ip") || "guest";
-    if (!checkGuestQuota(guestId, 4)) {
+    const quota = await consumeAiDailyQuota(env.EMBER_DB, `guest:${guestId}`, 4);
+    if (!quota.allowed || !checkGuestQuota(guestId, 4)) {
       return jsonResponse(
         { error: "You’ve used your 4 free AI questions. Sign in to keep chatting and sync to your PC.", guestLimitReached: true },
         401,

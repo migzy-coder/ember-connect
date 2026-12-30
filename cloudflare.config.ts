@@ -5,7 +5,7 @@ export default defineConfig({
     name: "ember-connect",
     entrypoint: "./src/server.ts",
     compatibilityDate: "2026-12-12",
-    domains: ["ember.miguelyango.com", "desktop.ember.miguelyango.com"],
+    domains: ["ember.miguelyango.com", "desktop.ember.miguelyango.com", "king.ember.miguelyango.com"],
     triggers: [triggers.scheduled({ schedule: "* * * * *" })],
     exports: {
       EmberSyncHub: exports.durableObject({ storage: "sqlite" }),

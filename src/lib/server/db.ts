@@ -25,6 +25,9 @@ export type ServerEnv = {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  KING_ADMIN_EMAIL?: string;
+  KING_ADMIN_PASSWORD?: string;
+  KING_SESSION_SECRET?: string;
 };
 
 export const jsonResponse = (value: unknown, status = 200) =>
@@ -97,6 +100,34 @@ export async function ensureSchema(db: D1DatabaseLike): Promise<void> {
           reminder_at TEXT NOT NULL,
           sent_at TEXT NOT NULL,
           PRIMARY KEY (user_id, note_id, reminder_at)
+        )`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS ember_app_config (
+          config_key TEXT PRIMARY KEY,
+          value_json TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        )`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS ember_user_plans (
+          email TEXT PRIMARY KEY,
+          plan TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          granted_by TEXT NOT NULL DEFAULT '',
+          updated_at TEXT NOT NULL
+        )`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS ember_feedback (
+          id TEXT PRIMARY KEY,
+          user_id TEXT NOT NULL,
+          user_email TEXT NOT NULL DEFAULT '',
+          message TEXT NOT NULL,
+          audio_data_url TEXT NOT NULL DEFAULT '',
+          device_kind TEXT NOT NULL DEFAULT 'phone',
+          status TEXT NOT NULL DEFAULT 'new',
+          created_at TEXT NOT NULL
+        )`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS ember_ai_usage (
+          user_key TEXT NOT NULL,
+          day TEXT NOT NULL,
+          count INTEGER NOT NULL DEFAULT 0,
+          PRIMARY KEY (user_key, day)
         )`),
       ]);
       try {

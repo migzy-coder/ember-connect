@@ -16,7 +16,9 @@ import { Route as CaptureRouteImport } from './routes/capture'
 import { Route as CategoriesRouteImport } from './routes/categories'
 import { Route as CreditsRouteImport } from './routes/credits'
 import { Route as DownloadRouteImport } from './routes/download'
+import { Route as FeedbackRouteImport } from './routes/feedback'
 import { Route as HomeRouteImport } from './routes/home'
+import { Route as KingRouteImport } from './routes/king'
 import { Route as PlansRouteImport } from './routes/plans'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as VoiceRouteImport } from './routes/voice'
@@ -60,9 +62,19 @@ const DownloadRoute = DownloadRouteImport.update({
   path: '/download',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FeedbackRoute = FeedbackRouteImport.update({
+  id: '/feedback',
+  path: '/feedback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const HomeRoute = HomeRouteImport.update({
   id: '/home',
   path: '/home',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const KingRoute = KingRouteImport.update({
+  id: '/king',
+  path: '/king',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlansRoute = PlansRouteImport.update({
@@ -109,7 +121,9 @@ export interface FileRoutesByFullPath {
   '/categories': typeof CategoriesRoute
   '/credits': typeof CreditsRoute
   '/download': typeof DownloadRoute
+  '/feedback': typeof FeedbackRoute
   '/home': typeof HomeRoute
+  '/king': typeof KingRoute
   '/plans': typeof PlansRoute
   '/profile': typeof ProfileRoute
   '/voice': typeof VoiceRoute
@@ -126,7 +140,9 @@ export interface FileRoutesByTo {
   '/categories': typeof CategoriesRoute
   '/credits': typeof CreditsRoute
   '/download': typeof DownloadRoute
+  '/feedback': typeof FeedbackRoute
   '/home': typeof HomeRoute
+  '/king': typeof KingRoute
   '/plans': typeof PlansRoute
   '/profile': typeof ProfileRoute
   '/voice': typeof VoiceRoute
@@ -144,7 +160,9 @@ export interface FileRoutesById {
   '/categories': typeof CategoriesRoute
   '/credits': typeof CreditsRoute
   '/download': typeof DownloadRoute
+  '/feedback': typeof FeedbackRoute
   '/home': typeof HomeRoute
+  '/king': typeof KingRoute
   '/plans': typeof PlansRoute
   '/profile': typeof ProfileRoute
   '/voice': typeof VoiceRoute
@@ -163,7 +181,9 @@ export interface FileRouteTypes {
     | '/categories'
     | '/credits'
     | '/download'
+    | '/feedback'
     | '/home'
+    | '/king'
     | '/plans'
     | '/profile'
     | '/voice'
@@ -180,7 +200,9 @@ export interface FileRouteTypes {
     | '/categories'
     | '/credits'
     | '/download'
+    | '/feedback'
     | '/home'
+    | '/king'
     | '/plans'
     | '/profile'
     | '/voice'
@@ -197,7 +219,9 @@ export interface FileRouteTypes {
     | '/categories'
     | '/credits'
     | '/download'
+    | '/feedback'
     | '/home'
+    | '/king'
     | '/plans'
     | '/profile'
     | '/voice'
@@ -215,7 +239,9 @@ export interface RootRouteChildren {
   CategoriesRoute: typeof CategoriesRoute
   CreditsRoute: typeof CreditsRoute
   DownloadRoute: typeof DownloadRoute
+  FeedbackRoute: typeof FeedbackRoute
   HomeRoute: typeof HomeRoute
+  KingRoute: typeof KingRoute
   PlansRoute: typeof PlansRoute
   ProfileRoute: typeof ProfileRoute
   VoiceRoute: typeof VoiceRoute
@@ -276,11 +302,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DownloadRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/feedback': {
+      id: '/feedback'
+      path: '/feedback'
+      fullPath: '/feedback'
+      preLoaderRoute: typeof FeedbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/home': {
       id: '/home'
       path: '/home'
       fullPath: '/home'
       preLoaderRoute: typeof HomeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/king': {
+      id: '/king'
+      path: '/king'
+      fullPath: '/king'
+      preLoaderRoute: typeof KingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/plans': {
@@ -343,7 +383,9 @@ const rootRouteChildren: RootRouteChildren = {
   CategoriesRoute: CategoriesRoute,
   CreditsRoute: CreditsRoute,
   DownloadRoute: DownloadRoute,
+  FeedbackRoute: FeedbackRoute,
   HomeRoute: HomeRoute,
+  KingRoute: KingRoute,
   PlansRoute: PlansRoute,
   ProfileRoute: ProfileRoute,
   VoiceRoute: VoiceRoute,
