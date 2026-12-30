@@ -114,9 +114,13 @@ self.addEventListener("notificationclick", (event) => {
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (clients) => {
       const existing = clients.find((client) => new URL(client.url).origin === self.location.origin);
       if (existing) {
-        await existing.navigate(destination);
-        await existing.focus();
-        return;
+        try {
+          if ("navigate" in existing) await existing.navigate(destination);
+          if ("focus" in existing) await existing.focus();
+          return;
+        } catch {
+          /* Inactive/discarded client: fall through to opening a fresh window. */
+        }
       }
       await self.clients.openWindow(destination);
     }),
@@ -134,7 +138,8 @@ self.addEventListener("fetch", (event) => {
       fetch(request)
         .then((response) => {
           if (response.ok && !response.redirected) {
-            void caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
+            const copy = response.clone();
+            void caches.open(CACHE).then((cache) => cache.put(request, copy));
           }
           return response;
         })
@@ -164,7 +169,10 @@ self.addEventListener("fetch", (event) => {
           cached ||
           fetch(request)
             .then((response) => {
-              if (response.ok) void caches.open(CACHE).then((cache) => cache.put(request, response.clone()));
+              if (response.ok) {
+                const copy = response.clone();
+                void caches.open(CACHE).then((cache) => cache.put(request, copy));
+              }
               return response;
             })
             .catch(() => Response.error()),

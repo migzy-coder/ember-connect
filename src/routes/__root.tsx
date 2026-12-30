@@ -145,19 +145,23 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const { pathname } = useLocation();
   const router = useRouter();
-  const kingHost = typeof window !== "undefined" && window.location.hostname === "king.ember.miguelyango.com";
-  const isKingRoute = kingHost || pathname === "/king" || pathname.startsWith("/king/");
-  const desktopHost = typeof window !== "undefined" && window.location.hostname === "desktop.ember.miguelyango.com";
-  const isDesktop = typeof window !== "undefined" && !isKingRoute && ("__TAURI_INTERNALS__" in window || desktopHost);
+  const [hostFlags, setHostFlags] = useState({ kingHost: false, desktopHost: false, isTauri: false });
   useEffect(() => {
+    const host = window.location.hostname;
+    const isTauri = "__TAURI_INTERNALS__" in window;
+    const kingHost = host === "king.ember.miguelyango.com";
+    const desktopHost = host === "desktop.ember.miguelyango.com";
+    setHostFlags({ kingHost, desktopHost, isTauri });
     if (kingHost && pathname !== "/king") {
       void router.navigate({ to: "/king", replace: true });
       return;
     }
     if (!desktopHost) return;
     const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.matchMedia("(max-width: 720px)").matches;
-    if (mobile && !("__TAURI_INTERNALS__" in window)) window.location.replace(`https://ember.miguelyango.com${window.location.pathname}${window.location.search}${window.location.hash}`);
-  }, [desktopHost, kingHost, pathname, router]);
+    if (mobile && !isTauri) window.location.replace(`https://ember.miguelyango.com${window.location.pathname}${window.location.search}${window.location.hash}`);
+  }, [pathname, router]);
+  const isKingRoute = hostFlags.kingHost || pathname === "/king" || pathname.startsWith("/king/");
+  const isDesktop = !isKingRoute && (hostFlags.isTauri || hostFlags.desktopHost);
   useEffect(() => {
     applyTheme(getThemePref());
     const media = window.matchMedia("(prefers-color-scheme: dark)");
@@ -241,7 +245,10 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
   const appConfig = useAppConfig();
   const [dismissedAnnId, setDismissedAnnId] = useState<string>("");
   const devicePlace = useDevicePlace();
-  const isDesktop = typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || window.location.hostname === "desktop.ember.miguelyango.com");
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    setIsDesktop("__TAURI_INTERNALS__" in window || window.location.hostname === "desktop.ember.miguelyango.com");
+  }, []);
   const askDevicePlace = Boolean(isDesktop && isLoaded && userId && devicePlace === null);
   const activeAnnouncement = appConfig.announcement?.enabled && appConfig.announcement.id !== dismissedAnnId ? appConfig.announcement : null;
 
