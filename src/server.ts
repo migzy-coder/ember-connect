@@ -8,6 +8,7 @@ import { handleAiReflection } from "./lib/server/ai-reflection";
 import { handleDevices } from "./lib/server/devices";
 import { handleFeedbackSubmit, handlePublicConfig } from "./lib/server/feedback";
 import { handleKingApi } from "./lib/server/king";
+import { logServerError } from "./lib/server/app-config-store";
 import { handlePush } from "./lib/server/push";
 import { runDueReminderPush } from "./lib/server/reminder-cron";
 import { handleSync } from "./lib/server/sync";
@@ -140,6 +141,12 @@ export default {
       return preventHtmlCaching(await normalizeCatastrophicSsrResponse(response));
     } catch (error) {
       console.error(error);
+      const serverEnv = env as ServerEnv;
+      const waitCtx = ctx as { waitUntil?: (p: Promise<unknown>) => void } | undefined;
+      if (serverEnv?.EMBER_DB) {
+        const p = logServerError(serverEnv.EMBER_DB, new URL(request.url).pathname, error);
+        if (waitCtx?.waitUntil) waitCtx.waitUntil(p);
+      }
       return new Response(renderErrorPage(), {
         status: 500,
         headers: { "content-type": "text/html; charset=utf-8" },

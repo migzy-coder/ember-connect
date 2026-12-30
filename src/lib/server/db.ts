@@ -25,6 +25,13 @@ export type ServerEnv = {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  BREVO_API_KEY?: string;
+  BREVO_SENDER_EMAIL?: string;
+  BREVO_SENDER_NAME?: string;
+  GROQ_API_KEY?: string;
+  MISTRAL_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
+  GEMINI_API_KEY?: string;
   KING_ADMIN_EMAIL?: string;
   KING_ADMIN_PASSWORD?: string;
   KING_SESSION_SECRET?: string;
@@ -128,6 +135,27 @@ export async function ensureSchema(db: D1DatabaseLike): Promise<void> {
           day TEXT NOT NULL,
           count INTEGER NOT NULL DEFAULT 0,
           PRIMARY KEY (user_key, day)
+        )`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS ember_user_controls (
+          user_id TEXT PRIMARY KEY,
+          suspended INTEGER NOT NULL DEFAULT 0,
+          ai_daily_limit INTEGER,
+          note TEXT NOT NULL DEFAULT '',
+          updated_at TEXT NOT NULL
+        )`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS ember_audit_logs (
+          id TEXT PRIMARY KEY,
+          admin_email TEXT NOT NULL,
+          action TEXT NOT NULL,
+          detail TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS ember_error_logs (
+          id TEXT PRIMARY KEY,
+          source TEXT NOT NULL,
+          message TEXT NOT NULL,
+          stack TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
         )`),
       ]);
       try {

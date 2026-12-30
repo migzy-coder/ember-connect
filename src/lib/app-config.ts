@@ -19,6 +19,14 @@ export interface PublicAppConfig {
     aiDailyLimit: number;
   };
   effectivePlan: Plan;
+  suspended?: boolean;
+  announcement?: {
+    id: string;
+    enabled: boolean;
+    title: string;
+    body: string;
+    tone: "info" | "warning";
+  } | null;
   release: {
     version: string;
     liveVersion: string;
@@ -93,6 +101,8 @@ export async function syncAppConfig(getToken?: (() => Promise<string | null>) | 
       flags: { ...defaults.flags, ...(data.flags ?? {}) },
       plans: { ...defaults.plans, ...(data.plans ?? {}) },
       effectivePlan: data.effectivePlan === "studio" || data.effectivePlan === "plus" ? data.effectivePlan : "free",
+      suspended: Boolean(data.suspended),
+      announcement: data.announcement ?? null,
       release: { ...defaults.release, ...(data.release ?? {}) },
     };
     cache = next;

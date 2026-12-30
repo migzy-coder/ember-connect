@@ -1,10 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
+  Activity,
+  Bell,
   Crown,
+  Download,
+  ExternalLink,
   Eye,
   EyeOff,
   Laptop,
   LogOut,
+  Mail,
+  Megaphone,
   MessageSquareHeart,
   RefreshCw,
   Rocket,
@@ -16,7 +22,12 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { pageHead } from "@/components/ember/meta";
-import type { AppFeatureFlags, AppPlanSettings, AppReleaseConfig } from "@/lib/server/app-config-store";
+import type {
+  AppAnnouncement,
+  AppFeatureFlags,
+  AppPlanSettings,
+  AppReleaseConfig,
+} from "@/lib/server/app-config-store";
 
 export const Route = createFileRoute("/king")({
   head: () => pageHead("Ember King Console", "Control center for Ember."),
@@ -31,14 +42,26 @@ interface DashboardData {
     activeReminders: number;
     devices: number;
     pushSubscriptions: number;
+    pushesSentToday?: number;
     aiToday: number;
     feedbackTotal: number;
   };
+  deviceBreakdown?: { windows: number; android: number; iphone: number; other: number };
   flags: AppFeatureFlags;
   plans: AppPlanSettings;
   release: AppReleaseConfig;
+  announcement?: AppAnnouncement;
   userPlans: Array<{ email: string; plan: string; note: string; granted_by: string; updated_at: string }>;
-  users: Array<{ id: string; name: string; email: string; catches: number; devices: number; plan: string }>;
+  users: Array<{
+    id: string;
+    name: string;
+    email: string;
+    catches: number;
+    devices: number;
+    plan: string;
+    suspended?: boolean;
+    aiDailyLimit?: number | null;
+  }>;
   feedback: Array<{
     id: string;
     user_id: string;
@@ -49,9 +72,11 @@ interface DashboardData {
     status: string;
     created_at: string;
   }>;
+  auditLogs?: Array<{ id: string; admin_email: string; action: string; detail: string; created_at: string }>;
+  errorLogs?: Array<{ id: string; source: string; message: string; stack: string; created_at: string }>;
 }
 
-type Tab = "overview" | "features" | "plans" | "releases" | "feedback";
+type Tab = "overview" | "broadcasts" | "features" | "plans" | "releases" | "feedback" | "health";
 
 function KingConsole() {
   const [data, setData] = useState<DashboardData | null>(null);
@@ -63,13 +88,29 @@ function KingConsole() {
   const [loginError, setLoginError] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
-  // Form states
   const [vipEmail, setVipEmail] = useState("");
   const [vipPlan, setVipPlan] = useState<"studio" | "plus" | "free">("studio");
   const [vipNote, setVipNote] = useState("");
   const [stagedVersion, setStagedVersion] = useState("");
   const [testerEmails, setTesterEmails] = useState("");
   const [releaseNotes, setReleaseNotes] = useState("");
+
+  // Broadcasts & Announcements
+  const [senderEmail, setSenderEmail] = useState("migzyyango@gmail.com");
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailBody, setEmailBody] = useState("");
+  const [testEmailAddr, setTestEmailAddr] = useState("migzyyango@gmail.com");
+  const [pushTitle, setPushTitle] = useState("");
+  const [pushMessage, setPushMessage] = useState("");
+  const [pushUrl, setPushUrl] = useState("/home");
+  const [annEnabled, setAnnEnabled] = useState(false);
+  const [annTitle, setAnnTitle] = useState("");
+  const [annBody, setAnnBody] = useState("");
+  const [annTone, setAnnTone] = useState<"info" | "warning">("info");
+
+  // Health checks
+  const [aiChecks, setAiChecks] = useState<Array<{ provider: string; status: string; detail: string; ms: number }>>([]);
+  const [probingAi, setProbingAi] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     setChecking(true);
@@ -84,6 +125,12 @@ function KingConsole() {
       setStagedVersion(json.release.stagedVersion);
       setTesterEmails(json.release.testerEmails.join(", "));
       setReleaseNotes(json.release.notes);
+      if (json.announcement) {
+        setAnnEnabled(json.announcement.enabled);
+        setAnnTitle(json.announcement.title);
+        setAnnBody(json.announcement.body);
+        setAnnTone(json.announcement.tone);
+      }
     } catch {
       setData(null);
     } finally {
@@ -120,7 +167,7 @@ function KingConsole() {
 
   const flash = (msg: string) => {
     setStatusMsg(msg);
-    setTimeout(() => setStatusMsg(""), 3500);
+    setTimeout(() => setStatusMsg(""), 4500);
   };
 
   const toggleFlag = async (key: keyof AppFeatureFlags) => {
@@ -171,6 +218,19 @@ function KingConsole() {
     }
   };
 
+  const userControl = async (userId: string, action: string, aiDailyLimit?: number | null) => {
+    const res = await fetch("/api/king/user-control", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ userId, action, ...(aiDailyLimit !== undefined ? { aiDailyLimit } : {}) }),
+    });
+    if (res.ok) {
+      flash(`Updated user (${action}).`);
+      await loadDashboard();
+    }
+  };
+
   const saveRelease = async (promoteStaged = false) => {
     const res = await fetch("/api/king/release", {
       method: "POST",
@@ -189,6 +249,81 @@ function KingConsole() {
     }
   };
 
+  const saveAnnouncement = async (enabledOverride?: boolean) => {
+    const enabled = enabledOverride ?? annEnabled;
+    const res = await fetch("/api/king/announcement", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ enabled, title: annTitle, body: annBody, tone: annTone }),
+    });
+    if (res.ok) {
+      setAnnEnabled(enabled);
+      flash(enabled ? "Global banner published." : "Global banner turned off.");
+      await loadDashboard();
+    }
+  };
+
+  const sendEmailBroadcast = async (mode: "test" | "all") => {
+    if (mode === "all" && !window.confirm(`Send this email to ALL ${data?.users.filter((u) => u.email).length ?? 0} users?`)) {
+      return;
+    }
+    const res = await fetch("/api/king/email-broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({
+        subject: emailSubject,
+        message: emailBody,
+        senderEmail,
+        mode,
+        testEmail: testEmailAddr,
+      }),
+    });
+    const out = (await res.json().catch(() => ({}))) as { ok?: boolean; sent?: number; failed?: number; error?: string; lastError?: string };
+    if (!res.ok) {
+      flash(out.error || "Email send failed.");
+      return;
+    }
+    flash(`Email broadcast: sent ${out.sent ?? 0}, failed ${out.failed ?? 0}${out.lastError ? ` (${out.lastError})` : ""}`);
+  };
+
+  const sendPushBroadcast = async (mode: "test" | "all") => {
+    if (mode === "all" && !window.confirm(`Send push notification to ALL ${data?.stats.pushSubscriptions ?? 0} subscribed devices?`)) {
+      return;
+    }
+    const res = await fetch("/api/king/push-broadcast", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ title: pushTitle, message: pushMessage, url: pushUrl, mode }),
+    });
+    const out = (await res.json().catch(() => ({}))) as { ok?: boolean; sent?: number; total?: number; removed?: number; error?: string };
+    if (!res.ok) {
+      flash(out.error || "Push send failed.");
+      return;
+    }
+    flash(`Push sent to ${out.sent ?? 0}/${out.total ?? 0} devices (cleaned ${out.removed ?? 0} expired).`);
+    await loadDashboard();
+  };
+
+  const probeAi = async () => {
+    setProbingAi(true);
+    try {
+      const res = await fetch("/api/king/ai-health", { method: "POST", credentials: "include" });
+      const out = (await res.json()) as { checks?: typeof aiChecks };
+      if (out.checks) setAiChecks(out.checks);
+    } finally {
+      setProbingAi(false);
+    }
+  };
+
+  const clearErrors = async () => {
+    await fetch("/api/king/errors/clear", { method: "POST", credentials: "include" });
+    flash("Server error logs cleared.");
+    await loadDashboard();
+  };
+
   const updateFeedbackStatus = async (id: string, status: "new" | "reviewed" | "resolved") => {
     const res = await fetch("/api/king/feedback", {
       method: "POST",
@@ -196,9 +331,24 @@ function KingConsole() {
       credentials: "include",
       body: JSON.stringify({ id, status }),
     });
-    if (res.ok) {
-      await loadDashboard();
-    }
+    if (res.ok) await loadDashboard();
+  };
+
+  const exportUsersCsv = () => {
+    if (!data) return;
+    const rows = [
+      ["id", "name", "email", "catches", "devices", "plan", "suspended"].join(","),
+      ...data.users.map((u) =>
+        [u.id, u.name, u.email, u.catches, u.devices, u.plan, u.suspended ? "yes" : "no"]
+          .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+          .join(","),
+      ),
+    ];
+    const blob = new Blob([rows.join("\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `ember-users-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
   };
 
   if (checking) {
@@ -267,10 +417,12 @@ function KingConsole() {
 
   const tabs: Array<{ id: Tab; label: string; icon: typeof Crown }> = [
     { id: "overview", label: "Overview", icon: Users },
+    { id: "broadcasts", label: "Marketing & Push", icon: Megaphone },
     { id: "features", label: "Features & AI", icon: Sliders },
     { id: "plans", label: "Plans & VIP", icon: Sparkles },
     { id: "releases", label: "Releases", icon: Rocket },
     { id: "feedback", label: `Feedback (${data.feedback.length})`, icon: MessageSquareHeart },
+    { id: "health", label: "Health & Logs", icon: Activity },
   ];
 
   return (
@@ -322,13 +474,14 @@ function KingConsole() {
 
         {tab === "overview" && (
           <>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
               {[
                 { label: "Total users", value: data.stats.users },
                 { label: "Total catches", value: data.stats.catches },
                 { label: "Active reminders", value: data.stats.activeReminders },
                 { label: "Devices", value: data.stats.devices },
                 { label: "Push enabled", value: data.stats.pushSubscriptions },
+                { label: "Pushes today", value: data.stats.pushesSentToday ?? 0 },
                 { label: "AI Qs today", value: data.stats.aiToday },
               ].map((s) => (
                 <div key={s.label} className="rounded-2xl border border-border bg-card p-4">
@@ -338,19 +491,83 @@ function KingConsole() {
               ))}
             </div>
 
+            {data.deviceBreakdown && (
+              <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  { label: "Windows PC (.exe)", value: data.deviceBreakdown.windows },
+                  { label: "Android", value: data.deviceBreakdown.android },
+                  { label: "iPhone / iPad", value: data.deviceBreakdown.iphone },
+                  { label: "Other browsers", value: data.deviceBreakdown.other },
+                ].map((d) => (
+                  <div key={d.label} className="rounded-2xl border border-border bg-card/60 px-4 py-3 text-xs">
+                    <p className="text-muted-foreground">{d.label}</p>
+                    <p className="mt-0.5 text-lg font-semibold tabular-nums">{d.value}</p>
+                  </div>
+                ))}
+              </section>
+            )}
+
             <section className="rounded-2xl border border-border bg-card p-4 md:p-5">
-              <h2 className="mb-3 text-sm font-semibold">Users ({data.users.length})</h2>
-              <div className="space-y-2">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">Users ({data.users.length})</h2>
+                <button type="button" onClick={exportUsersCsv} className="inline-flex items-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-medium hover:bg-secondary">
+                  <Download className="size-3.5" /> Export CSV
+                </button>
+              </div>
+              <div className="space-y-2.5">
                 {data.users.map((u) => (
-                  <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-background/60 px-3 py-2.5 text-xs">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold text-foreground">{u.name}</p>
-                      <p className="truncate text-muted-foreground">{u.email || u.id}</p>
+                  <div key={u.id} className="space-y-2 rounded-xl border border-border bg-background/60 p-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-semibold text-foreground">
+                          {u.name} {u.suspended && <span className="ml-1 rounded bg-bug/20 px-1.5 py-0.5 text-[10px] text-bug">SUSPENDED</span>}
+                        </p>
+                        <p className="truncate text-muted-foreground">{u.email || u.id}</p>
+                      </div>
+                      <div className="flex items-center gap-3 text-muted-foreground">
+                        <span>{u.catches} catches</span>
+                        <span>{u.devices} devices</span>
+                        <span className="rounded-full bg-secondary px-2 py-0.5 font-semibold uppercase text-foreground">{u.plan}</span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3 text-muted-foreground">
-                      <span>{u.catches} catches</span>
-                      <span>{u.devices} devices</span>
-                      <span className="rounded-full bg-secondary px-2 py-0.5 font-semibold uppercase text-foreground">{u.plan}</span>
+                    <div className="flex flex-wrap gap-1.5 border-t border-border/60 pt-2">
+                      <button
+                        type="button"
+                        onClick={() => void userControl(u.id, u.suspended ? "unsuspend" : "suspend")}
+                        className="rounded-lg border border-border px-2.5 py-1 text-[11px] hover:bg-secondary"
+                      >
+                        {u.suspended ? "Unsuspend" : "Suspend"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const val = window.prompt(`Custom daily AI limit for ${u.email || u.id} (blank = default ${data.plans.aiDailyLimit}):`, u.aiDailyLimit ? String(u.aiDailyLimit) : "");
+                          if (val === null) return;
+                          const num = val.trim() ? Number(val) : null;
+                          void userControl(u.id, "set-ai-limit", num);
+                        }}
+                        className="rounded-lg border border-border px-2.5 py-1 text-[11px] hover:bg-secondary"
+                      >
+                        AI Limit: {u.aiDailyLimit ?? `Default (${data.plans.aiDailyLimit})`}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void userControl(u.id, "reset-ai-today")}
+                        className="rounded-lg border border-border px-2.5 py-1 text-[11px] hover:bg-secondary"
+                      >
+                        Reset AI today
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (window.confirm(`Disconnect all devices for ${u.email || u.id}?`)) {
+                            void userControl(u.id, "disconnect-devices");
+                          }
+                        }}
+                        className="rounded-lg border border-border px-2.5 py-1 text-[11px] text-bug hover:bg-secondary"
+                      >
+                        Disconnect devices
+                      </button>
                     </div>
                   </div>
                 ))}
@@ -358,6 +575,101 @@ function KingConsole() {
               </div>
             </section>
           </>
+        )}
+
+        {tab === "broadcasts" && (
+          <div className="grid gap-6 md:grid-cols-2">
+            <section className="space-y-3 rounded-2xl border border-border bg-card p-5">
+              <div className="flex items-center gap-2">
+                <Mail className="size-4 text-sage" />
+                <h2 className="text-sm font-semibold">Email Marketing (All Users)</h2>
+              </div>
+              <p className="text-xs text-muted-foreground">Write an announcement or feature guide to send via Brevo.</p>
+              <label className="block text-xs font-medium text-muted-foreground">
+                Sender Email
+                <input type="email" value={senderEmail} onChange={(e) => setSenderEmail(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground" />
+              </label>
+              <label className="block text-xs font-medium text-muted-foreground">
+                Subject
+                <input type="text" value={emailSubject} onChange={(e) => setEmailSubject(e.target.value)} placeholder="What’s new in Ember" className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground" />
+              </label>
+              <label className="block text-xs font-medium text-muted-foreground">
+                Email Message
+                <textarea rows={5} value={emailBody} onChange={(e) => setEmailBody(e.target.value)} placeholder="Write your message to Ember users…" className="mt-1 w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground" />
+              </label>
+              <label className="block text-xs font-medium text-muted-foreground">
+                Test Recipient Email
+                <input type="email" value={testEmailAddr} onChange={(e) => setTestEmailAddr(e.target.value)} className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground" />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={() => void sendEmailBroadcast("test")} className="h-10 rounded-xl border border-border bg-secondary px-4 text-xs font-semibold">
+                  Send Test Email
+                </button>
+                <button type="button" onClick={() => void sendEmailBroadcast("all")} className="h-10 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground">
+                  Send to All Users
+                </button>
+              </div>
+            </section>
+
+            <div className="space-y-6">
+              <section className="space-y-3 rounded-2xl border border-border bg-card p-5">
+                <div className="flex items-center gap-2">
+                  <Bell className="size-4 text-sage" />
+                  <h2 className="text-sm font-semibold">Push Notification Broadcast</h2>
+                </div>
+                <p className="text-xs text-muted-foreground">Send a push notification directly to users’ phones and desktops.</p>
+                <label className="block text-xs font-medium text-muted-foreground">
+                  Title
+                  <input type="text" value={pushTitle} onChange={(e) => setPushTitle(e.target.value)} placeholder="New Ember feature!" className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground" />
+                </label>
+                <label className="block text-xs font-medium text-muted-foreground">
+                  Message
+                  <textarea rows={2} value={pushMessage} onChange={(e) => setPushMessage(e.target.value)} placeholder="Tap to try the new voice capture…" className="mt-1 w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground" />
+                </label>
+                <label className="block text-xs font-medium text-muted-foreground">
+                  Open Route on Tap
+                  <input type="text" value={pushUrl} onChange={(e) => setPushUrl(e.target.value)} placeholder="/home" className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground" />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => void sendPushBroadcast("test")} className="h-10 rounded-xl border border-border bg-secondary px-4 text-xs font-semibold">
+                    Test on My Devices
+                  </button>
+                  <button type="button" onClick={() => void sendPushBroadcast("all")} className="h-10 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground">
+                    Send to All ({data.stats.pushSubscriptions})
+                  </button>
+                </div>
+              </section>
+
+              <section className="space-y-3 rounded-2xl border border-border bg-card p-5">
+                <div className="flex items-center gap-2">
+                  <Megaphone className="size-4 text-sage" />
+                  <h2 className="text-sm font-semibold">Global In-App Banner</h2>
+                </div>
+                <label className="block text-xs font-medium text-muted-foreground">
+                  Banner Title
+                  <input type="text" value={annTitle} onChange={(e) => setAnnTitle(e.target.value)} placeholder="Scheduled update tonight" className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground" />
+                </label>
+                <label className="block text-xs font-medium text-muted-foreground">
+                  Banner Message
+                  <input type="text" value={annBody} onChange={(e) => setAnnBody(e.target.value)} placeholder="Your catches stay safe on your device." className="mt-1 h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground" />
+                </label>
+                <select value={annTone} onChange={(e) => setAnnTone(e.target.value as "info" | "warning")} className="h-10 w-full rounded-xl border border-border bg-background px-3 text-xs">
+                  <option value="info">Info (Sage)</option>
+                  <option value="warning">Warning (Alert)</option>
+                </select>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => void saveAnnouncement(true)} className="h-10 rounded-xl bg-primary px-4 text-xs font-semibold text-primary-foreground">
+                    Publish Banner
+                  </button>
+                  {annEnabled && (
+                    <button type="button" onClick={() => void saveAnnouncement(false)} className="h-10 rounded-xl border border-border px-4 text-xs font-semibold">
+                      Turn Off Banner
+                    </button>
+                  )}
+                </div>
+              </section>
+            </div>
+          </div>
         )}
 
         {tab === "features" && (
@@ -395,7 +707,7 @@ function KingConsole() {
                 <input
                   type="number"
                   min={1}
-                  max={100}
+                  max={500}
                   value={data.plans.aiDailyLimit}
                   onChange={(e) => setData({ ...data, plans: { ...data.plans, aiDailyLimit: Number(e.target.value) } })}
                   className="mt-1 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
@@ -494,13 +806,11 @@ function KingConsole() {
 
         {tab === "releases" && (
           <section className="space-y-4 rounded-2xl border border-border bg-card p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-semibold">Staged Releases (Test on your phone first)</h2>
-                <p className="text-xs text-muted-foreground">
-                  Live for all users: <strong>{data.release.liveVersion}</strong> · Staged for testers: <strong>{data.release.stagedVersion}</strong>
-                </p>
-              </div>
+            <div>
+              <h2 className="text-sm font-semibold">Staged Releases (Test on your phone first)</h2>
+              <p className="text-xs text-muted-foreground">
+                Live for all users: <strong>{data.release.liveVersion}</strong> · Staged for testers: <strong>{data.release.stagedVersion}</strong>
+              </p>
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
@@ -584,6 +894,80 @@ function KingConsole() {
               </div>
             )}
           </section>
+        )}
+
+        {tab === "health" && (
+          <div className="space-y-6">
+            <section className="space-y-3 rounded-2xl border border-border bg-card p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">AI Providers & Sentry</h2>
+                <div className="flex flex-wrap gap-2">
+                  <a
+                    href="https://sentry.io"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-medium hover:bg-secondary"
+                  >
+                    Open Sentry <ExternalLink className="size-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    disabled={probingAi}
+                    onClick={() => void probeAi()}
+                    className="h-9 rounded-xl bg-primary px-3.5 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+                  >
+                    {probingAi ? "Checking…" : "Check AI Providers"}
+                  </button>
+                </div>
+              </div>
+              {aiChecks.length > 0 && (
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                  {aiChecks.map((c) => (
+                    <div key={c.provider} className="rounded-xl border border-border bg-background/60 p-3 text-xs">
+                      <p className="font-semibold">{c.provider}</p>
+                      <p className={c.status === "ok" ? "text-sage" : "text-bug"}>{c.status}</p>
+                      <p className="text-muted-foreground">{c.detail}{c.ms ? ` · ${c.ms}ms` : ""}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <div className="grid gap-6 md:grid-cols-2">
+              <section className="space-y-3 rounded-2xl border border-border bg-card p-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-semibold">Server Error Log ({data.errorLogs?.length ?? 0})</h2>
+                  {(data.errorLogs?.length ?? 0) > 0 && (
+                    <button type="button" onClick={() => void clearErrors()} className="text-xs text-muted-foreground underline">
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-80 space-y-2 overflow-y-auto">
+                  {data.errorLogs?.map((err) => (
+                    <div key={err.id} className="rounded-xl border border-bug/30 bg-background/60 p-3 text-xs">
+                      <p className="font-semibold text-bug">{err.source} · {new Date(err.created_at).toLocaleString()}</p>
+                      <p className="mt-1">{err.message}</p>
+                    </div>
+                  ))}
+                  {!data.errorLogs?.length && <p className="text-xs text-muted-foreground">No server errors logged.</p>}
+                </div>
+              </section>
+
+              <section className="space-y-3 rounded-2xl border border-border bg-card p-5">
+                <h2 className="text-sm font-semibold">Admin Audit Log ({data.auditLogs?.length ?? 0})</h2>
+                <div className="max-h-80 space-y-2 overflow-y-auto">
+                  {data.auditLogs?.map((a) => (
+                    <div key={a.id} className="rounded-xl border border-border bg-background/60 p-3 text-xs">
+                      <p className="font-semibold">{a.action} · <span className="text-muted-foreground">{new Date(a.created_at).toLocaleString()}</span></p>
+                      <p className="mt-0.5 break-all text-muted-foreground">{a.detail}</p>
+                    </div>
+                  ))}
+                  {!data.auditLogs?.length && <p className="text-xs text-muted-foreground">No admin actions yet.</p>}
+                </div>
+              </section>
+            </div>
+          </div>
         )}
       </main>
     </div>

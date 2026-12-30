@@ -26,6 +26,14 @@ export interface AppReleaseConfig {
   notes: string;
 }
 
+export interface AppAnnouncement {
+  id: string;
+  enabled: boolean;
+  title: string;
+  body: string;
+  tone: "info" | "warning";
+}
+
 export const DEFAULT_FLAGS: AppFeatureFlags = {
   aiEnabled: true,
   voiceCaptureEnabled: true,
@@ -49,6 +57,14 @@ export const DEFAULT_RELEASE: AppReleaseConfig = {
   stagedDesktopUrl: "",
   testerEmails: ["contact@miguelyango.com"],
   notes: "",
+};
+
+export const DEFAULT_ANNOUNCEMENT: AppAnnouncement = {
+  id: "none",
+  enabled: false,
+  title: "",
+  body: "",
+  tone: "info",
 };
 
 async function readConfigValue<T extends object>(db: D1DatabaseLike, key: string, fallback: T): Promise<T> {
@@ -90,6 +106,11 @@ export async function getAppReleaseConfig(db?: D1DatabaseLike): Promise<AppRelea
   return readConfigValue(db, "release", DEFAULT_RELEASE);
 }
 
+export async function getAppAnnouncement(db?: D1DatabaseLike): Promise<AppAnnouncement> {
+  if (!db) return DEFAULT_ANNOUNCEMENT;
+  return readConfigValue(db, "announcement", DEFAULT_ANNOUNCEMENT);
+}
+
 export async function getUserGrantedPlan(db: D1DatabaseLike | undefined, email: string | null): Promise<Plan> {
   if (!db || !email) return "free";
   await ensureSchema(db);
@@ -103,12 +124,28 @@ export async function getUserGrantedPlan(db: D1DatabaseLike | undefined, email: 
   return "free";
 }
 
+export async function getUserControl(
+  db: D1DatabaseLike | undefined,
+  userId: string,
+): Promise<{ suspended: boolean; aiDailyLimit: number | null }> {
+  if (!db) return { suspended: false, aiDailyLimit: null };
+  await ensureSchema(db);
+  const row = await db
+    .prepare("SELECT suspended, ai_daily_limit FROM ember_user_controls WHERE user_id = ?")
+    .bind(userId)
+    .first<{ suspended: number; ai_daily_limit: number | null }>();
+  return {
+    suspended: Boolean(row?.suspended),
+    aiDailyLimit: typeof row?.ai_daily_limit === "number" ? row.ai_daily_limit : null,
+  };
+}
+
 export async function consumeAiDailyQuota(
   db: D1DatabaseLike | undefined,
   userKey: string,
   limit: number,
 ): Promise<{ allowed: boolean; used: number; limit: number }> {
-  const safeLimit = Math.max(1, Math.min(100, limit));
+  const safeLimit = Math.max(1, Math.min(500, limit));
   if (!db) return { allowed: true, used: 1, limit: safeLimit };
   await ensureSchema(db);
   const day = new Date().toISOString().slice(0, 10);
@@ -127,4 +164,43 @@ export async function consumeAiDailyQuota(
     .bind(userKey, day)
     .run();
   return { allowed: true, used: used + 1, limit: safeLimit };
+}
+
+export async function logAdminAudit(
+  db: D1DatabaseLike | undefined,
+  adminEmail: string,
+  action: string,
+  detail: string,
+): Promise<void> {
+  if (!db) return;
+  try {
+    await ensureSchema(db);
+    const id = `aud_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    await db
+      .prepare("INSERT INTO ember_audit_logs (id, admin_email, action, detail, created_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(id, adminEmail, action.slice(0, 80), detail.slice(0, 300), new Date().toISOString())
+      .run();
+  } catch {
+    /* Audit logging never breaks admin actions. */
+  }
+}
+
+export async function logServerError(
+  db: D1DatabaseLike | undefined,
+  source: string,
+  err: unknown,
+): Promise<void> {
+  if (!db) return;
+  try {
+    await ensureSchema(db);
+    const id = `err_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    const message = err instanceof Error ? err.message : String(err);
+    const stack = err instanceof Error && err.stack ? err.stack.slice(0, 1000) : "";
+    await db
+      .prepare("INSERT INTO ember_error_logs (id, source, message, stack, created_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(id, source.slice(0, 80), message.slice(0, 400), stack, new Date().toISOString())
+      .run();
+  } catch {
+    /* Error logging never crashes the worker. */
+  }
 }

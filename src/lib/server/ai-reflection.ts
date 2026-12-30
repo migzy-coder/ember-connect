@@ -1,5 +1,5 @@
 import { createClerkClient, verifyToken } from "@clerk/backend";
-import { consumeAiDailyQuota, getAppFlags, getAppPlanSettings } from "./app-config-store";
+import { consumeAiDailyQuota, getAppFlags, getAppPlanSettings, getUserControl } from "./app-config-store";
 import type { D1DatabaseLike } from "./db";
 import { generateAiJson, hasAnyAiKey, type AiProviderEnv } from "./ai-provider";
 
@@ -78,8 +78,12 @@ export async function handleAiReflection(request: Request, env: Env): Promise<Re
 
   const uid = await authorizeReflectionUser(request, env, origin);
   if (uid) {
+    const control = await getUserControl(env.EMBER_DB, uid);
+    if (control.suspended) {
+      return json({ error: "Your account is currently suspended. Contact support." }, 403);
+    }
     if (!checkReflectionRateLimit(uid)) return json({ error: "Too many reflection requests. Please wait a minute." }, 429);
-    const quota = await consumeAiDailyQuota(env.EMBER_DB, `user:${uid}`, planSettings.aiDailyLimit);
+    const quota = await consumeAiDailyQuota(env.EMBER_DB, `user:${uid}`, control.aiDailyLimit ?? planSettings.aiDailyLimit);
     if (!quota.allowed) {
       return json({ error: `Daily AI limit reached (${quota.limit} questions/day). Try again tomorrow.` }, 429);
     }

@@ -1,8 +1,10 @@
 import { createClerkClient, verifyToken } from "@clerk/backend";
 import {
+  getAppAnnouncement,
   getAppFlags,
   getAppPlanSettings,
   getAppReleaseConfig,
+  getUserControl,
   getUserGrantedPlan,
 } from "./app-config-store";
 import { ensureSchema, jsonResponse, type ServerEnv } from "./db";
@@ -30,18 +32,22 @@ async function resolveOptionalUser(request: Request, env: ServerEnv): Promise<{ 
 export async function handlePublicConfig(request: Request, env: ServerEnv): Promise<Response> {
   if (request.method !== "GET") return jsonResponse({ error: "Method not allowed" }, 405);
   const db = env.EMBER_DB;
-  const [flags, plans, release, user] = await Promise.all([
+  const [flags, plans, release, announcement, user] = await Promise.all([
     getAppFlags(db),
     getAppPlanSettings(db),
     getAppReleaseConfig(db),
+    getAppAnnouncement(db),
     resolveOptionalUser(request, env),
   ]);
   const effectivePlan = await getUserGrantedPlan(db, user?.email ?? null);
+  const control = user ? await getUserControl(db, user.userId) : { suspended: false, aiDailyLimit: null };
   const isTester = Boolean(user?.email && release.testerEmails.includes(user.email.toLowerCase()));
   return jsonResponse({
     flags,
     plans,
     effectivePlan,
+    suspended: control.suspended,
+    announcement: announcement.enabled ? announcement : null,
     release: {
       version: isTester ? release.stagedVersion : release.liveVersion,
       liveVersion: release.liveVersion,

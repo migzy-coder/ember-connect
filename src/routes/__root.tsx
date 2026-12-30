@@ -27,7 +27,7 @@ import { createHttpSyncProvider, getSyncCursor, setSyncAccountScope, setSyncCurs
 import { getLocalDevice, setDevicePlace, syncDevices, useDevicePlace, workspaceService, type DevicePlace } from "@/lib/platform/workspace";
 import { ensurePushSubscription, setPushContext } from "@/lib/push-client";
 import { checkForNativeDesktopUpdate } from "@/lib/app-updater";
-import { syncAppConfig } from "@/lib/app-config";
+import { syncAppConfig, useAppConfig } from "@/lib/app-config";
 import { LocaleProvider } from "@/lib/locale";
 import { Bell, FileText, Folder, LayoutDashboard, Plus, Settings, Sparkles } from "lucide-react";
 
@@ -237,9 +237,12 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
   const { isLoaded, userId, getToken } = useAuth();
   const [guestCount, setGuestCount] = useState(0);
   const syncError = useSyncError();
+  const appConfig = useAppConfig();
+  const [dismissedAnnId, setDismissedAnnId] = useState<string>("");
   const devicePlace = useDevicePlace();
   const isDesktop = typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || window.location.hostname === "desktop.ember.miguelyango.com");
   const askDevicePlace = Boolean(isDesktop && isLoaded && userId && devicePlace === null);
+  const activeAnnouncement = appConfig.announcement?.enabled && appConfig.announcement.id !== dismissedAnnId ? appConfig.announcement : null;
 
   useEffect(() => {
     if (isLoaded) return;
@@ -367,6 +370,28 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
   }, [isLoaded, userId, getToken]);
   return (
     <>
+      {activeAnnouncement && (
+        <div
+          role="status"
+          className={`fixed inset-x-0 top-2 z-50 mx-auto flex max-w-md items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs shadow-lg ${
+            activeAnnouncement.tone === "warning"
+              ? "border-bug/40 bg-card text-foreground"
+              : "border-sage/40 bg-card text-foreground"
+          }`}
+        >
+          <div className="min-w-0 flex-1">
+            {activeAnnouncement.title && <p className="font-semibold">{activeAnnouncement.title}</p>}
+            {activeAnnouncement.body && <p className="mt-0.5 text-muted-foreground">{activeAnnouncement.body}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={() => setDismissedAnnId(activeAnnouncement.id)}
+            className="shrink-0 rounded-lg border border-border px-2 py-1 text-[11px] text-muted-foreground"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       {askDevicePlace && (
         <div role="dialog" aria-label="Choose this PC's place" className="fixed inset-x-0 top-3 z-50 mx-auto max-w-md rounded-2xl border border-border bg-card p-4 shadow-xl">
           <p className="text-sm font-semibold text-foreground">Where is this PC?</p>

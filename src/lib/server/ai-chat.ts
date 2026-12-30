@@ -1,5 +1,5 @@
 import { createClerkClient, verifyToken } from "@clerk/backend";
-import { consumeAiDailyQuota, getAppFlags, getAppPlanSettings } from "./app-config-store";
+import { consumeAiDailyQuota, getAppFlags, getAppPlanSettings, getUserControl } from "./app-config-store";
 import { jsonResponse, type D1DatabaseLike } from "./db";
 import { generateAiJson, hasAnyAiKey, type AiProviderEnv } from "./ai-provider";
 
@@ -100,8 +100,12 @@ export async function handleAiChat(request: Request, env: Env): Promise<Response
 
   const userId = await authorizeUser(request, env, origin);
   if (userId) {
+    const control = await getUserControl(env.EMBER_DB, userId);
+    if (control.suspended) {
+      return jsonResponse({ error: "Your account is currently suspended. Contact support." }, 403);
+    }
     if (!checkRateLimit(userId)) return jsonResponse({ error: "Too many AI requests. Please wait a minute." }, 429);
-    const quota = await consumeAiDailyQuota(env.EMBER_DB, `user:${userId}`, planSettings.aiDailyLimit);
+    const quota = await consumeAiDailyQuota(env.EMBER_DB, `user:${userId}`, control.aiDailyLimit ?? planSettings.aiDailyLimit);
     if (!quota.allowed) {
       return jsonResponse(
         { error: `Daily AI limit reached (${quota.limit} questions/day). Try again tomorrow.`, dailyLimitReached: true },
