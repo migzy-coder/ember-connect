@@ -81,7 +81,7 @@ function Capture() {
       if (!entry.remindAt || !futureReminder(entry.remindAt)) { setError(fr ? "Choisissez une date de rappel future." : "Choose a reminder time in the future."); return; }
       if (entry.photo && !entry.text.trim()) { setError(fr ? "Ajoutez quelques mots pour vous rappeler le contexte de cette photo." : "Add a few words so you remember what this photo is about."); return; }
       const body = entry.text.trim();
-      const note = notesService.create({ title: body.split("\n")[0]?.slice(0, 80) || "Voice reminder", body, type: entry.type ?? guessType(body), priority: entry.priority ?? "normal", targetDeviceIds: ["phone"],
+      const note = notesService.create({ title: body.split("\n")[0]?.slice(0, 80) || "Voice reminder", body, type: entry.type ?? guessType(body), priority: entry.priority ?? "normal", autoDeleteAfterRead: entry.autoDeleteAfterRead ?? true, targetDeviceIds: ["phone"],
         ...(entry.photo ? { photoDataUrl: entry.photo } : {}),
         ...(entry.audio ? { audioDataUrl: entry.audio } : {}),
         ...(entry.attachment ? { attachment: entry.attachment } : {}),
@@ -100,7 +100,7 @@ function Capture() {
       }
       haptic("success");
       textarea.current?.blur();
-      setTimeout(() => void navigate({ to: "/notes/$id", params: { id: note.id } }), 450);
+      setTimeout(() => void navigate({ to: "/notes/$id", params: { id: note.id }, search: { created: true } }), 450);
     } catch { setError(fr ? "Impossible d’enregistrer votre pensée. Réessayez." : "Your note couldn’t be saved. Please try again."); }
   };
   const save = () => {
@@ -144,7 +144,16 @@ function Capture() {
       {draft.attachment && <div className="my-2 flex items-center gap-3 rounded-lg bg-secondary px-3 py-2"><Paperclip className="size-4 shrink-0 text-sage" /><span className="min-w-0 flex-1 truncate text-sm">{draft.attachment.name}</span><Pressable aria-label="Remove attached file" onClick={() => update({ attachment: null })}><X className="size-4" /></Pressable></div>}
       <textarea ref={textarea} aria-label={fr ? 'Détails du rappel' : 'Reminder details'} value={draft.text} onChange={(e) => update({ text: e.target.value })} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); save(); } }} placeholder={draft.photo ? (fr ? 'Que devez-vous retenir à propos de ceci ?' : 'What should you remember about this?') : (fr ? 'Que souhaitez-vous qu’Ember vous rappelle ?' : 'What should Ember remind you about?')} className="mt-2 min-h-0 w-full flex-1 resize-none overflow-y-auto bg-transparent text-[22px] leading-relaxed text-foreground outline-none placeholder:text-muted-foreground/55" />
       {audioUrl && <audio aria-label="Voice recording" controls src={audioUrl} className="my-4 w-full" />}
-      {draft.remindAt && <Pressable onClick={() => { textarea.current?.blur(); setSheet("reminder"); }} className="my-3 flex min-h-11 w-full items-center gap-2 text-left text-sm text-muted-foreground"><Bell className="size-4 text-sage" /><span className="flex-1">{new Date(draft.remindAt).toLocaleString(fr ? 'fr-FR' : undefined)}</span><span>{fr ? 'Modifier' : 'Change'}</span></Pressable>}
+      {draft.remindAt && <Pressable onClick={() => { textarea.current?.blur(); setSheet("reminder"); }} className="my-2 flex min-h-10 w-full items-center gap-2 text-left text-sm text-muted-foreground"><Bell className="size-4 text-sage" /><span className="flex-1">{new Date(draft.remindAt).toLocaleString(fr ? 'fr-FR' : undefined)}</span><span>{fr ? 'Modifier' : 'Change'}</span></Pressable>}
+      <label className="my-1 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-border bg-card/60 px-3 py-2 text-xs text-muted-foreground">
+        <span>{fr ? "Supprimer 3 jours après lecture (si inactif)" : "Auto-delete 3 days after reading (if unopened)"}</span>
+        <input
+          type="checkbox"
+          checked={draft.autoDeleteAfterRead ?? true}
+          onChange={(e) => update({ autoDeleteAfterRead: e.target.checked })}
+          className="size-4 accent-primary"
+        />
+      </label>
       {error && <p role="alert" className="my-3 text-sm text-bug">{error}</p>}
       <div className="-mx-5 mt-3 flex shrink-0 items-center justify-between gap-2 border-t border-border bg-glass px-5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur-xl">
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"><span className="size-2 rounded-full bg-sage" />{isDesktop ? (fr ? 'Ce PC' : 'This PC') : (fr ? 'Ce téléphone' : 'This phone')}</span>

@@ -22,14 +22,14 @@ import { applyTheme, getThemePref, themeBootScript } from "@/lib/theme";
 
 import appCss from "../styles.css?url";
 import { playAttentionChime, pushNotchUpdate, startReminderRuntime } from "@/lib/reminder-runtime";
-import { clearGuestNotes, getGuestNotesCount, mergeSyncedNotes, migrateGuestNotesToCurrentScope, notesService, setNotesAccountScope } from "@/lib/notes-store";
+import { clearGuestNotes, getGuestNotesCount, mergeSyncedNotes, migrateGuestNotesToCurrentScope, notesService, purgeExpiredReadNotes, setNotesAccountScope } from "@/lib/notes-store";
 import { createHttpSyncProvider, getSyncCursor, setSyncAccountScope, setSyncCursor, syncQueue, useSyncError } from "@/lib/sync-queue";
 import { getLocalDevice, setDevicePlace, syncDevices, useDevicePlace, workspaceService, type DevicePlace } from "@/lib/platform/workspace";
 import { ensurePushSubscription, setPushContext } from "@/lib/push-client";
 import { checkForNativeDesktopUpdate } from "@/lib/app-updater";
 import { syncAppConfig, useAppConfig } from "@/lib/app-config";
 import { LocaleProvider } from "@/lib/locale";
-import { Bell, FileText, Folder, LayoutDashboard, Plus, Settings, Sparkles } from "lucide-react";
+import { Bell, CheckCheck, FileText, Folder, LayoutDashboard, Plus, Settings, Sparkles } from "lucide-react";
 
 
 function NotFoundComponent() {
@@ -213,6 +213,7 @@ function RootComponent() {
             <nav aria-label="Workspace" className="desktop-nav">
               <Link to="/home" className={pathname === "/home" ? "active" : ""}><LayoutDashboard />Dashboard</Link>
               <Link to="/notes" className={pathname.startsWith("/notes") ? "active" : ""}><FileText />My Notes</Link>
+              <Link to="/read" className={pathname === "/read" ? "active" : ""}><CheckCheck />Read Catches</Link>
               <Link to="/notes" search={{ type: "idea" }}><Folder />Categories</Link>
               <Link to="/notes" search={{ status: "active" }}><Bell />Reminders</Link>
               <Link to="/ai" className={pathname === "/ai" ? "active" : ""}><Sparkles />Ember AI</Link>
@@ -325,6 +326,7 @@ function NotesAccountScope({ children }: { children: ReactNode }) {
       void syncDevices(getToken);
       void syncAppConfig(getToken);
       void ensurePushSubscription(getToken, localDevice.id);
+      purgeExpiredReadNotes();
       void synchronize();
       void connectWs();
 

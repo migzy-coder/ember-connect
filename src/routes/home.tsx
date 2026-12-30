@@ -36,9 +36,10 @@ function Home() {
     }
   }, []);
   const upcoming = notes
-    .filter((note) => note.reminder && note.status !== "completed" && note.status !== "archived")
+    .filter((note) => !note.readAt && note.reminder && note.status !== "completed" && note.status !== "archived")
     .sort((a, b) => (a.reminder?.at ?? "").localeCompare(b.reminder?.at ?? ""))[0];
-  const recent = notes.filter((note) => note.status !== "archived" && note.status !== "completed").slice(0, 3);
+  const recent = notes.filter((note) => !note.readAt && note.status !== "archived" && note.status !== "completed").slice(0, 3);
+  const readCount = notes.filter((note) => Boolean(note.readAt)).length;
   const showGuestSyncBanner = Boolean(auth?.isLoaded && !auth.isSignedIn && notes.length > 0 && !syncPromptDismissed);
 
   return (
@@ -97,14 +98,23 @@ function Home() {
       {!recent.length && !upcoming && (
         <EmptyState
           icon={<NotebookPen className="size-5" />}
-          title={fr ? "Aucune pensée pour le moment" : "No catches yet"}
+          title={fr ? "Aucune pensée non lue" : "No unread catches"}
           description={
             fr
-              ? "Notez une idée, un bug ou une note vocale — elle reste sur votre appareil dès maintenant."
-              : "Jot down an idea, bug, or voice note — it stays right on this device immediately."
+              ? "Notez une idée, un bug ou une note vocale — les pensées ouvertes vont dans Pensées lues."
+              : "Jot down an idea, bug, or voice note — opened catches move to Read catches."
           }
           action={{ label: fr ? "Noter une pensée" : "Make your first catch", to: "/capture" }}
         />
+      )}
+      {readCount > 0 && (
+        <Link
+          to="/read"
+          className="mt-5 flex items-center justify-between rounded-xl border border-border bg-card px-4 py-3 text-sm text-muted-foreground hover:text-foreground"
+        >
+          <span>{fr ? `Pensées lues (${readCount})` : `Read catches (${readCount})`}</span>
+          <ChevronRight className="size-4" />
+        </Link>
       )}
     </Screen>
   );

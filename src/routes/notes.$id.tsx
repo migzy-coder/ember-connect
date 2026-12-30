@@ -2,7 +2,7 @@ import { EmberThinking } from "@/components/ember/EmberThinking";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useAuth } from "@clerk/tanstack-react-start";
 import { Archive, Bell, Check, Ellipsis, NotebookPen, Sparkles, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/ember/EmptyState";
 import { BackHeader, Screen } from "@/components/ember/Screen";
 import { Pressable } from "@/components/ember/Pressable";
@@ -18,6 +18,8 @@ import { useFeature } from "@/lib/entitlements";
 import { UpgradePrompt } from "@/components/ember/UpgradePrompt";
 
 export const Route = createFileRoute("/notes/$id")({
+  validateSearch: (s: Record<string, unknown>): { created?: boolean } =>
+    s["created"] === true || s["created"] === "true" ? { created: true } : {},
   head: () => pageHead("Your thought", "Read, refine and revisit a thought you kept in Ember."),
   component: NoteDetail,
 });
@@ -25,8 +27,15 @@ const types: NoteType[] = ["idea", "bug", "other"];
 const statuses: { id: NoteStatus; label: string }[] = [{ id: "active", label: "In progress" }, { id: "pending", label: "For later" }, { id: "completed", label: "Completed" }, { id: "archived", label: "Archived" }];
 function NoteDetail() {
   const { id } = Route.useParams();
+  const { created } = Route.useSearch();
   const auth = import.meta.env["VITE_CLERK_PUBLISHABLE_KEY"] ? useAuth() : null;
   const note = useNotes().find((n) => n.id === id);
+  const markedRef = useRef<string>("");
+  useEffect(() => {
+    if (!note || created || markedRef.current === note.id) return;
+    markedRef.current = note.id;
+    notesService.markRead(note.id);
+  }, [note, created]);
   const photoUrl = useMediaUrl(note?.photoDataUrl);
   const audioUrl = useMediaUrl(note?.audioDataUrl);
   const attachmentUrl = useMediaUrl(note?.attachment?.dataUrl);
@@ -93,6 +102,15 @@ function NoteDetail() {
         <Pressable onClick={() => setSheet("reminder")} className="flex w-full items-center gap-2 py-2 text-sm"><Bell className="size-4" />{note.reminder ? "Edit reminder" : "Set reminder"}</Pressable>
         {note.reminder && <Pressable onClick={() => notesService.snooze(id, 10)} className="flex w-full items-center gap-2 border-t border-border py-3 text-left text-sm"><Bell className="size-4" /> Smart snooze · 10 minutes</Pressable>}
         {note.status !== "completed" && <Pressable onClick={() => { if (canAddCompletionNote) { const completionNote = window.prompt("Add a completion note (optional)") ?? ""; notesService.complete(id, { ...(completionNote ? { completionNote } : {}) }); } else notesService.complete(id); setSheet(null); }} className="flex w-full items-center gap-2 border-t border-border py-3 text-left text-sm"><Check className="size-4" /> Mark complete</Pressable>}
+        <label className="flex items-center justify-between gap-3 border-t border-border py-3 text-sm">
+          <span>Auto-delete 3 days after reading</span>
+          <input
+            type="checkbox"
+            checked={Boolean(note.autoDeleteAfterRead)}
+            onChange={(e) => update({ autoDeleteAfterRead: e.target.checked })}
+            className="size-5 accent-primary"
+          />
+        </label>
         {!canAddCompletionNote && <UpgradePrompt feature="completion-notes" compact />}
         <div><p className="mb-1 text-xs text-muted-foreground">Move to</p>{statuses.map((s) => <Pressable key={s.id} onClick={() => { update({ status: s.id }); setSheet(null); }} className="flex w-full items-center justify-between py-3 text-left"><span className="flex items-center gap-2">{s.id === "archived" && <Archive className="size-4" />}{s.label}</span>{s.id === note.status && <Check className="size-4 text-sage" />}</Pressable>)}</div>
         <Pressable onClick={() => setSheet("delete")} className="flex w-full items-center gap-2 border-t border-border py-3 text-sm text-bug"><Trash2 className="size-4" /> Delete thought</Pressable>

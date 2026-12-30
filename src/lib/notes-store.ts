@@ -27,6 +27,9 @@ export interface Note {
   completedAt?: string;
   completionNote?: string;
   completionPhotoDataUrl?: string;
+  readAt?: string;
+  lastOpenedAt?: string;
+  autoDeleteAfterRead?: boolean;
   targetDeviceIds?: string[];
   photoDataUrl?: string;
   audioDataUrl?: string;
@@ -43,6 +46,7 @@ export interface NotesService {
   update(id: string, patch: Partial<Omit<Note, "id">>): void;
   clearReminder(id: string): void;
   snooze(id: string, minutes?: number): void;
+  markRead(id: string): void;
   complete(id: string, details?: { completionNote?: string; completionPhotoDataUrl?: string }): Note | undefined;
   remove(id: string): void;
   subscribe(cb: () => void): () => void;
@@ -273,6 +277,19 @@ export const localNotesService: NotesService = {
     queueUpsert(updated);
   },
   snooze: (id, minutes = 10) => { const note = load().find((n) => n.id === id); if (!note?.reminder) return; const at = Date.now() + Math.max(1, minutes) * 60_000; update(id, { reminder: { ...note.reminder, at: new Date(at).toISOString() }, snoozeCount: (note.snoozeCount ?? 0) + 1 }); },
+  markRead: (id) => {
+    const note = load().find((n) => n.id === id);
+    if (!note) return;
+    const now = new Date().toISOString();
+    const changed: Note = {
+      ...note,
+      readAt: note.readAt ?? now,
+      lastOpenedAt: now,
+      updatedAt: now,
+    };
+    save(load().map((item) => (item.id === id ? changed : item)));
+    queueUpsert(changed);
+  },
   complete: (id, details = {}) => {
     const note = load().find((item) => item.id === id);
     if (!note) return;
@@ -300,6 +317,21 @@ export const localNotesService: NotesService = {
     return () => listeners.delete(cb);
   },
 };
+
+export const READ_INACTIVITY_MS = 3 * 24 * 60 * 60 * 1000;
+
+export function purgeExpiredReadNotes(nowMs = Date.now()): number {
+  const current = load();
+  const expired = current.filter((n) => {
+    if (!n.readAt || !n.autoDeleteAfterRead) return false;
+    const lastActive = Date.parse(n.lastOpenedAt ?? n.readAt);
+    return Number.isFinite(lastActive) && nowMs - lastActive >= READ_INACTIVITY_MS;
+  });
+  for (const n of expired) {
+    localNotesService.remove(n.id);
+  }
+  return expired.length;
+}
 
 export const notesService: NotesService = localNotesService;
 

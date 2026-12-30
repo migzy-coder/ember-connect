@@ -16,10 +16,11 @@ export interface Draft {
   location?: ReminderLocation | undefined;
   priority?: ReminderPriority;
   attachment?: NoteFileAttachment | null;
+  autoDeleteAfterRead?: boolean;
 }
 
 const KEY = "ember.draft.v1";
-const empty: Draft = { text: "", audio: null, type: null, remindAt: null, targetDeviceIds: ["phone"], reminderDeviceId: "phone", photo: null, priority: "normal" };
+const empty: Draft = { text: "", audio: null, type: null, remindAt: null, targetDeviceIds: ["phone"], reminderDeviceId: "phone", photo: null, priority: "normal", autoDeleteAfterRead: true };
 
 export function loadDraft(): Draft {
   const raw = localStorageAdapter.get(KEY);

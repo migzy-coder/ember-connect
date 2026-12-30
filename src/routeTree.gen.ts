@@ -21,6 +21,7 @@ import { Route as HomeRouteImport } from './routes/home'
 import { Route as KingRouteImport } from './routes/king'
 import { Route as PlansRouteImport } from './routes/plans'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as ReadRouteImport } from './routes/read'
 import { Route as VoiceRouteImport } from './routes/voice'
 import { Route as WrappedRouteImport } from './routes/wrapped'
 import { Route as LegalPageRouteImport } from './routes/legal.$page'
@@ -87,6 +88,11 @@ const ProfileRoute = ProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ReadRoute = ReadRouteImport.update({
+  id: '/read',
+  path: '/read',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const VoiceRoute = VoiceRouteImport.update({
   id: '/voice',
   path: '/voice',
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/king': typeof KingRoute
   '/plans': typeof PlansRoute
   '/profile': typeof ProfileRoute
+  '/read': typeof ReadRoute
   '/voice': typeof VoiceRoute
   '/wrapped': typeof WrappedRoute
   '/legal/$page': typeof LegalPageRoute
@@ -145,6 +152,7 @@ export interface FileRoutesByTo {
   '/king': typeof KingRoute
   '/plans': typeof PlansRoute
   '/profile': typeof ProfileRoute
+  '/read': typeof ReadRoute
   '/voice': typeof VoiceRoute
   '/wrapped': typeof WrappedRoute
   '/legal/$page': typeof LegalPageRoute
@@ -165,6 +173,7 @@ export interface FileRoutesById {
   '/king': typeof KingRoute
   '/plans': typeof PlansRoute
   '/profile': typeof ProfileRoute
+  '/read': typeof ReadRoute
   '/voice': typeof VoiceRoute
   '/wrapped': typeof WrappedRoute
   '/legal/$page': typeof LegalPageRoute
@@ -186,6 +195,7 @@ export interface FileRouteTypes {
     | '/king'
     | '/plans'
     | '/profile'
+    | '/read'
     | '/voice'
     | '/wrapped'
     | '/legal/$page'
@@ -205,6 +215,7 @@ export interface FileRouteTypes {
     | '/king'
     | '/plans'
     | '/profile'
+    | '/read'
     | '/voice'
     | '/wrapped'
     | '/legal/$page'
@@ -224,6 +235,7 @@ export interface FileRouteTypes {
     | '/king'
     | '/plans'
     | '/profile'
+    | '/read'
     | '/voice'
     | '/wrapped'
     | '/legal/$page'
@@ -244,6 +256,7 @@ export interface RootRouteChildren {
   KingRoute: typeof KingRoute
   PlansRoute: typeof PlansRoute
   ProfileRoute: typeof ProfileRoute
+  ReadRoute: typeof ReadRoute
   VoiceRoute: typeof VoiceRoute
   WrappedRoute: typeof WrappedRoute
   LegalPageRoute: typeof LegalPageRoute
@@ -337,6 +350,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfileRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/read': {
+      id: '/read'
+      path: '/read'
+      fullPath: '/read'
+      preLoaderRoute: typeof ReadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/voice': {
       id: '/voice'
       path: '/voice'
@@ -388,6 +408,7 @@ const rootRouteChildren: RootRouteChildren = {
   KingRoute: KingRoute,
   PlansRoute: PlansRoute,
   ProfileRoute: ProfileRoute,
+  ReadRoute: ReadRoute,
   VoiceRoute: VoiceRoute,
   WrappedRoute: WrappedRoute,
   LegalPageRoute: LegalPageRoute,
