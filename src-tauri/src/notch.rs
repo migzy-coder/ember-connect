@@ -129,7 +129,7 @@ fn encode_bmp_data_url(width: usize, height: usize, rgba: &[u8]) -> Option<Strin
     Some(format!("data:image/bmp;base64,{}", base64_encode(&bmp)))
 }
 
-fn base64_encode(input: &[u8]) -> String {
+pub fn base64_encode(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(((input.len() + 2) / 3) * 4);
     for chunk in input.chunks(3) {
@@ -382,6 +382,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     }
     watch_clipboard(app.clone());
     watch_fullscreen(app.clone());
+    crate::media::spawn(app.clone());
     Ok(())
 }
 
@@ -725,6 +726,11 @@ pub fn notch_action(
         "hide-notch" => {
             drop(data);
             set_enabled(&app, false);
+            return Ok(());
+        }
+        "media-toggle" | "media-next" | "media-prev" => {
+            drop(data);
+            crate::media::control(action.as_str());
             return Ok(());
         }
         _ => return Err("Unknown action".into()),

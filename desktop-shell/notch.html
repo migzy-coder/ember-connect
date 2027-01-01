@@ -655,6 +655,27 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
+let lastTrackKey = "";
+void listen("ember:notch-music", (next) => {
+  const trackKey = next && next.title ? `${next.title}::${next.artist || ""}` : "";
+  const isNewTrack = Boolean(trackKey && trackKey !== lastTrackKey);
+  lastTrackKey = trackKey;
+  music = next || null;
+  if (isNewTrack && mode !== "open") {
+    triggerPeek(music.title, music.artist || "Now playing", music.art || "");
+  }
+  draw();
+});
+
+setInterval(() => {
+  if (!music || !music.playing || !music.durationMs) return;
+  music.positionMs = Math.min(music.durationMs, (music.positionMs || 0) + 250);
+  const fill = document.querySelector(".progress-fill");
+  const curTime = document.querySelector(".progress-times span");
+  if (fill) fill.style.width = `${(music.positionMs / music.durationMs) * 100}%`;
+  if (curTime) curTime.textContent = fmtMs(music.positionMs);
+}, 250);
+
 void listen("ember:notch-state", (payload) => void applyState(payload));
 void invoke("notch_state").then((initial) => applyState(initial));
 </script>
