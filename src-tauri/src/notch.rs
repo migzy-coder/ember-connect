@@ -15,7 +15,9 @@ use tauri::{
 };
 
 const SMALL: (f64, f64) = (200.0, 34.0);
-const BIG: (f64, f64) = (520.0, 296.0);
+const PEEK: (f64, f64) = (360.0, 76.0);
+const BIG: (f64, f64) = (620.0, 340.0);
+const WIN_SIZE: (f64, f64) = (660.0, 380.0);
 
 #[derive(Clone, Serialize)]
 pub struct ClipEntry {
@@ -30,6 +32,7 @@ pub struct ClipEntry {
 pub struct Data {
     clips: Vec<ClipEntry>,
     files: Vec<PathBuf>,
+    pub screenshots: Vec<crate::screenshots::ScreenshotEntry>,
     watching: bool,
     catches_seq: u64,
     #[serde(skip)]
@@ -37,6 +40,8 @@ pub struct Data {
     alert_seq: u64,
     alert_title: String,
     alert_items: Vec<String>,
+    alert_note_id: Option<String>,
+    alert_join_url: Option<String>,
     // Sent separately, so the 700 ms poll stays small.
     #[serde(skip)]
     media: Media,
@@ -53,12 +58,15 @@ impl Default for Data {
         Self {
             clips: Vec::new(),
             files: Vec::new(),
+            screenshots: Vec::new(),
             watching: true,
             catches_seq: 0,
             catches: Value::Null,
             alert_seq: 0,
             alert_title: String::new(),
             alert_items: Vec::new(),
+            alert_note_id: None,
+            alert_join_url: None,
             media: Media::default(),
             last_seen: String::new(),
             last_img_sig: (0, 0, 0),
@@ -127,7 +135,7 @@ fn encode_bmp_data_url(width: usize, height: usize, rgba: &[u8]) -> Option<Strin
     Some(format!("data:image/bmp;base64,{}", base64_encode(&bmp)))
 }
 
-fn base64_encode(input: &[u8]) -> String {
+pub fn base64_encode(input: &[u8]) -> String {
     const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(((input.len() + 2) / 3) * 4);
     for chunk in input.chunks(3) {
@@ -165,30 +173,74 @@ fn place(window: &WebviewWindow, x: i32, y: i32, w: i32, h: i32) {
     let _ = window.set_position(PhysicalPosition::new(x, y));
 }
 
-fn resize(window: &WebviewWindow, expanded: bool, x_offset: Option<i32>) {
-    let (w, h) = if expanded { BIG } else { SMALL };
+#[cfg(target_os = "windows")]
+fn apply_region(window: &WebviewWindow, mode: &str, scale: f64) {
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn CreateRoundRectRgn(x1: i32, y1: i32, x2: i32, y2: i32, w: i32, h: i32) -> isize;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn SetWindowRgn(hwnd: isize, hrgn: isize, redraw: i32) -> i32;
+    }
+    let (vis_w, vis_h, rad) = match mode {
+        "open" => (BIG.0 + 32.0, BIG.1 + 32.0, 26.0),
+        "peek" => (PEEK.0 + 28.0, PEEK.1 + 28.0, 22.0),
+        _ => (SMALL.0, SMALL.1, 18.0),
+    };
+    let win_phys_w = (WIN_SIZE.0 * scale).round() as i32;
+    let phys_w = (vis_w * scale).round() as i32;
+    let phys_h = (vis_h * scale).round() as i32;
+    let r = (rad * scale).round() as i32;
+    let left = ((win_phys_w - phys_w) / 2).max(0);
+    let right = left + phys_w;
+    if let Ok(hwnd) = window.hwnd() {
+        unsafe {
+            // Negative top keeps y=0 flat while rounding bottom corners.
+            let hrgn = CreateRoundRectRgn(left, -r, right, phys_h, r * 2, r * 2);
+            if hrgn != 0 {
+                SetWindowRgn(hwnd.0 as isize, hrgn, 1);
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn apply_region(_window: &WebviewWindow, _mode: &str, _scale: f64) {}
+
+fn position_window(window: &WebviewWindow, mode: &str, x_offset: Option<i32>) {
     let monitor = window
         .current_monitor()
         .ok()
         .flatten()
         .or_else(|| window.primary_monitor().ok().flatten());
     if let Some(monitor) = monitor {
+        let scale = monitor.scale_factor();
         let mon_x = monitor.position().x;
         let mon_w = monitor.size().width as i32;
-        let phys_w = (w * monitor.scale_factor()) as i32;
+        let phys_w = (WIN_SIZE.0 * scale).round() as i32;
+        let phys_h = (WIN_SIZE.1 * scale).round() as i32;
         let centered_x = mon_x + ((mon_w - phys_w) / 2);
         let target_x = match x_offset {
             Some(off) => {
-                let small_phys = (SMALL.0 * monitor.scale_factor()) as i32;
-                let center_small_x = mon_x + ((mon_w - small_phys) / 2) + off;
-                let center_of_pill = center_small_x + small_phys / 2;
-                (center_of_pill - phys_w / 2).clamp(mon_x, (mon_x + mon_w - phys_w).max(mon_x))
+                let small_phys = (SMALL.0 * scale).round() as i32;
+                let max_off = ((mon_w - small_phys) / 2).max(0);
+                (centered_x + off.clamp(-max_off, max_off)).clamp(
+                    mon_x - ((phys_w - small_phys) / 2),
+                    mon_x + mon_w - phys_w + ((phys_w - small_phys) / 2),
+                )
             }
             None => centered_x,
         };
-        let phys_h = (h * monitor.scale_factor()) as i32;
         place(window, target_x, monitor.position().y, phys_w, phys_h);
+        apply_region(window, mode, scale);
     }
+}
+
+pub fn emit_state(app: &AppHandle) {
+    let state = app.state::<Notch>();
+    let snapshot = state.0.lock().unwrap().clone();
+    let _ = app.emit_to("notch", "ember:notch-state", snapshot);
 }
 
 #[cfg(target_os = "windows")]
@@ -313,7 +365,7 @@ fn is_foreground_fullscreen() -> bool {
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, "notch", WebviewUrl::App("notch.html".into()))
         .title("Ember notch")
-        .inner_size(SMALL.0, SMALL.1)
+        .inner_size(WIN_SIZE.0, WIN_SIZE.1)
         .decorations(false)
         .transparent(true)
         .shadow(false)
@@ -322,7 +374,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .resizable(false)
         .focused(false)
         .build()?;
-    resize(&window, false, None);
+    position_window(&window, "compact", None);
     {
         let initial_watch = load_clipboard_watching(app);
         let state = app.state::<Notch>();
@@ -336,6 +388,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     }
     watch_clipboard(app.clone());
     watch_fullscreen(app.clone());
+    crate::media::spawn(app.clone());
+    crate::screenshots::spawn(app.clone());
     Ok(())
 }
 
@@ -389,6 +443,8 @@ fn watch_clipboard(app: AppHandle) {
                         rgba: None,
                     });
                     data.clips.truncate(20);
+                    drop(data);
+                    emit_state(&app);
                 }
                 continue;
             }
@@ -410,6 +466,8 @@ fn watch_clipboard(app: AppHandle) {
                             c.kind != "image" || images <= 3
                         });
                         data.clips.truncate(20);
+                        drop(data);
+                        emit_state(&app);
                     }
                 }
             }
@@ -452,10 +510,14 @@ pub fn alert(app: &AppHandle, payload: &str) {
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).take(4).collect())
         .unwrap_or_default();
+    data.alert_note_id = value["noteId"].as_str().map(String::from);
+    data.alert_join_url = value["joinUrl"].as_str().filter(|u| u.starts_with("https://")).map(String::from);
     data.media = Media {
         photo: value["photo"].as_str().filter(|v| v.starts_with("data:image/")).map(String::from),
         audio: value["audio"].as_str().filter(|v| v.starts_with("data:audio/")).map(String::from),
     };
+    drop(data);
+    emit_state(app);
 }
 
 pub fn set_catches(app: &AppHandle, payload: &str) {
@@ -464,6 +526,8 @@ pub fn set_catches(app: &AppHandle, payload: &str) {
     let mut data = state.0.lock().unwrap();
     data.catches = value;
     data.catches_seq += 1;
+    drop(data);
+    emit_state(app);
 }
 
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
@@ -473,8 +537,9 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     match event {
         WindowEvent::DragDrop(DragDropEvent::Enter { .. }) => {
             if let Some(w) = window.app_handle().get_webview_window("notch") {
-                let x_off = window.state::<Notch>().0.lock().unwrap().x_offset;
-                resize(&w, true, x_off);
+                if let Some(m) = w.current_monitor().ok().flatten().or_else(|| w.primary_monitor().ok().flatten()) {
+                    apply_region(&w, "open", m.scale_factor());
+                }
             }
         }
         WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) => {
@@ -485,6 +550,8 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                 data.files.insert(0, path.clone());
             }
             data.files.truncate(12);
+            drop(data);
+            emit_state(window.app_handle());
         }
         WindowEvent::CloseRequested { api, .. } => api.prevent_close(),
         _ => {}
@@ -516,17 +583,24 @@ pub fn notch_catches(window: WebviewWindow, state: State<Notch>) -> Result<Value
 }
 
 #[tauri::command]
-pub fn notch_expand(window: WebviewWindow, state: State<Notch>, expanded: bool) -> Result<(), String> {
+pub fn notch_expand(window: WebviewWindow, state: State<Notch>, expanded: bool, mode: Option<String>) -> Result<(), String> {
     if window.label() != "notch" {
         return Err("Forbidden".into());
     }
-    let x_offset = state.0.lock().unwrap().x_offset;
-    resize(&window, expanded, x_offset);
+    let resolved = mode.as_deref().unwrap_or(if expanded { "open" } else { "compact" });
+    if let Some(m) = window.current_monitor().ok().flatten().or_else(|| w_primary(&window)) {
+        apply_region(&window, resolved, m.scale_factor());
+    }
+    let _ = state;
     Ok(())
 }
 
+fn w_primary(window: &WebviewWindow) -> Option<tauri::Monitor> {
+    window.primary_monitor().ok().flatten()
+}
+
 #[tauri::command]
-pub fn notch_move(window: WebviewWindow, state: State<Notch>, dx: i32, expanded: bool) -> Result<(), String> {
+pub fn notch_move(window: WebviewWindow, state: State<Notch>, dx: i32, expanded: bool, mode: Option<String>) -> Result<(), String> {
     if window.label() != "notch" {
         return Err("Forbidden".into());
     }
@@ -537,14 +611,15 @@ pub fn notch_move(window: WebviewWindow, state: State<Notch>, dx: i32, expanded:
         .or_else(|| window.primary_monitor().ok().flatten())
         .ok_or("No monitor")?;
     let scale = monitor.scale_factor();
-    let phys_dx = (dx as f64 * scale) as i32;
+    let phys_dx = (dx as f64 * scale).round() as i32;
     let mut data = state.0.lock().unwrap();
     let next_off = data.x_offset.unwrap_or(0) + phys_dx;
     let max_off = ((monitor.size().width as f64 - SMALL.0 * scale) / 2.0) as i32;
     let clamped = next_off.clamp(-max_off, max_off);
     data.x_offset = Some(clamped);
     drop(data);
-    resize(&window, expanded, Some(clamped));
+    let resolved = mode.as_deref().unwrap_or(if expanded { "open" } else { "compact" });
+    position_window(&window, resolved, Some(clamped));
     Ok(())
 }
 
@@ -597,6 +672,26 @@ pub fn notch_drag_file(window: WebviewWindow, state: State<Notch>, index: usize)
 }
 
 #[tauri::command]
+pub fn notch_drag_screenshot(window: WebviewWindow, state: State<Notch>, index: usize) -> Result<(), String> {
+    if window.label() != "notch" {
+        return Err("Forbidden".into());
+    }
+    let path = {
+        let data = state.0.lock().unwrap();
+        data.screenshots.get(index).map(|s| s.path.clone()).ok_or("Screenshot not found")?
+    };
+    let icon = include_bytes!("../icons/32x32.png").to_vec();
+    let item = drag::DragItem::Files(vec![path]);
+    let image = drag::Image::Raw(icon);
+    let options = drag::Options {
+        mode: drag::DragMode::Copy,
+        ..Default::default()
+    };
+    drag::start_drag(&window, item, image, |_, _| {}, options).map_err(|e| format!("{e:?}"))?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn notch_action(
     window: WebviewWindow,
     app: AppHandle,
@@ -620,6 +715,18 @@ pub fn notch_action(
             }
         }
         "clear" => data.clips.clear(),
+        "delete-clip" => {
+            if index < data.clips.len() {
+                data.clips.remove(index);
+            }
+        }
+        "clear-files" => data.files.clear(),
+        "open-url" => {
+            let url = data.alert_join_url.clone().ok_or("No meeting link")?;
+            if url.starts_with("https://") {
+                open::that_detached(url).map_err(|e| e.to_string())?;
+            }
+        }
         "copy" => {
             let entry = data.clips.get(index).cloned().ok_or("Item not found")?;
             if entry.kind == "image" {
@@ -655,12 +762,37 @@ pub fn notch_action(
         "open-main" => {
             drop(data);
             crate::show_main_window(&app);
+            return Ok(());
         }
         "hide-notch" => {
             drop(data);
             set_enabled(&app, false);
+            return Ok(());
+        }
+        "reveal-screenshot" => {
+            let path = data.screenshots.get(index).ok_or("Screenshot not found")?.path.clone();
+            open::that_detached(path).map_err(|e| e.to_string())?;
+        }
+        "open-screenshots" => {
+            if let Some(dir) = crate::screenshots::screenshots_dirs().into_iter().next() {
+                open::that_detached(dir).map_err(|e| e.to_string())?;
+            }
+        }
+        "copy-screenshot" => {
+            let path = data.screenshots.get(index).ok_or("Screenshot not found")?.path.clone();
+            data.last_seen = path.to_string_lossy().to_string();
+            arboard::Clipboard::new()
+                .and_then(|mut c| c.set_text(path.to_string_lossy().to_string()))
+                .map_err(|e| e.to_string())?;
+        }
+        "media-toggle" | "media-next" | "media-prev" => {
+            drop(data);
+            crate::media::control(action.as_str());
+            return Ok(());
         }
         _ => return Err("Unknown action".into()),
     }
+    drop(data);
+    emit_state(&app);
     Ok(())
 }

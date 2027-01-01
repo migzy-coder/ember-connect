@@ -1,7 +1,7 @@
 import { emitTauriEvent, getDesktopPrefs, updateDesktopPrefs } from "./desktop-prefs";
 import { focusMode } from "./focus-mode";
 import { getCurrentPlan, hasFeature } from "./entitlements";
-import { guessType, hydrateNoteMedia, notesService, type Note } from "./notes-store";
+import { guessType, hydrateNoteMedia, nextRecurringAt, notesService, type Note } from "./notes-store";
 import { localStorageAdapter } from "./platform/storage";
 import { getDevicePlace, getLocalDevice, type DevicePlace } from "./platform/workspace";
 import { ensurePushSubscription } from "./push-client";
@@ -12,9 +12,61 @@ const DIGEST_KEY = "ember.desktop-digest-day.v1";
 const LOCATION_STATE_KEY = "ember.location-state.v1";
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const chimeRepeats = new Map<string, { count: number; timer: ReturnType<typeof setTimeout> }>();
+let midnightTimer: ReturnType<typeof setTimeout> | undefined;
 let unsubscribe: (() => void) | undefined;
 let watchId: number | undefined;
 let started = false;
+
+export function localDayKey(msOrDate: number | Date = Date.now()): string {
+  const d = typeof msOrDate === "number" ? new Date(msOrDate) : msOrDate;
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+export function startOfLocalDayMs(ms = Date.now()): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+}
+
+export function endOfLocalDayMs(ms = Date.now()): number {
+  const d = new Date(ms);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 0, 0, 0, 0).getTime();
+}
+
+export function isDueTodayLocal(atIso: string, nowMs = Date.now()): boolean {
+  const due = Date.parse(atIso);
+  if (!Number.isFinite(due)) return false;
+  return due >= startOfLocalDayMs(nowMs) && due <= nowMs;
+}
+
+export function advancePassedRecurringReminders(nowMs = Date.now()): number {
+  const startToday = startOfLocalDayMs(nowMs);
+  let updated = 0;
+  for (const note of notesService.list()) {
+    if (!note.reminder?.recurrence || note.status === "completed" || note.status === "archived") continue;
+    let atIso = note.reminder.at;
+    let due = Date.parse(atIso);
+    if (!Number.isFinite(due) || due >= startToday) continue;
+    const anchorDay = new Date(due).getDate();
+    let guard = 0;
+    while (due <= nowMs && guard < 400) {
+      const nextIso = nextRecurringAt({ ...note, reminder: { ...note.reminder, at: atIso } }, anchorDay);
+      if (!nextIso) break;
+      const nextDue = Date.parse(nextIso);
+      if (!Number.isFinite(nextDue) || nextDue <= due) break;
+      atIso = nextIso;
+      due = nextDue;
+      guard += 1;
+    }
+    if (atIso !== note.reminder.at) {
+      notesService.update(note.id, { reminder: { ...note.reminder, at: atIso } });
+      updated += 1;
+    }
+  }
+  return updated;
+}
 
 function readSet(key: string): Record<string, number | boolean> {
   try {
@@ -46,7 +98,7 @@ function stopChimeRepeats(noteId: string) {
   }
 }
 
-function startChimeRepeats(noteId: string) {
+function startChimeRepeats(noteId: string, reminderAt: string) {
   stopChimeRepeats(noteId);
   const scheduleNext = (count: number) => {
     if (count >= 3) {
@@ -55,7 +107,12 @@ function startChimeRepeats(noteId: string) {
     }
     const timer = setTimeout(() => {
       const current = notesService.get(noteId);
-      if (!current?.reminder || current.status === "completed" || current.status === "archived") {
+      if (
+        !current?.reminder ||
+        current.reminder.at !== reminderAt ||
+        current.status === "completed" ||
+        current.status === "archived"
+      ) {
         chimeRepeats.delete(noteId);
         return;
       }
@@ -67,14 +124,36 @@ function startChimeRepeats(noteId: string) {
   scheduleNext(0);
 }
 
+export function extractMeetingJoinUrl(text: string): string | undefined {
+  const match = text.match(/https:\/\/[^\s<>")]+/gi);
+  if (!match) return undefined;
+  return match.find((url) => {
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      return (
+        host === "zoom.us" ||
+        host.endsWith(".zoom.us") ||
+        host === "meet.google.com" ||
+        host === "teams.microsoft.com" ||
+        host === "teams.live.com"
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
 async function emitDesktopNotch(title: string, items: string[], noteId?: string) {
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
   if (!getDesktopPrefs().notchEnabled) return;
   const rawNote = noteId ? notesService.get(noteId) : undefined;
   const note = rawNote ? await hydrateNoteMedia(rawNote) : undefined;
+  const joinUrl = note ? extractMeetingJoinUrl(`${note.title}\n${note.body}`) : undefined;
   emitTauriEvent("ember:show-notch", {
     title,
     items: items.slice(0, 4),
+    noteId,
+    joinUrl,
     photo: note?.photoDataUrl,
     audio: note?.audioDataUrl,
   });
@@ -84,12 +163,27 @@ let lastCatches = "";
 function sendNotchCatches() {
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
   void (async () => {
-    const active = notesService
+    const now = Date.now();
+    const localDevice = getLocalDevice();
+    const localPlace = getDevicePlace(localDevice.id);
+    const activeReminders = notesService
       .list()
-      .filter((n) => n.status !== "archived" && n.status !== "completed")
+      .filter(
+        (n) =>
+          n.status !== "archived" &&
+          n.status !== "completed" &&
+          Boolean(n.reminder) &&
+          shouldShowReminderOnDevice(n, localDevice, localPlace),
+      );
+    const dueToday = activeReminders
+      .filter((n) => isDueTodayLocal(n.reminder!.at, now))
+      .sort((a, b) => Date.parse(a.reminder!.at) - Date.parse(b.reminder!.at))
       .slice(0, 5);
-    const catches = await Promise.all(
-      active.map(async (raw) => {
+    const nextUpcoming = activeReminders
+      .filter((n) => Date.parse(n.reminder!.at) > now)
+      .sort((a, b) => Date.parse(a.reminder!.at) - Date.parse(b.reminder!.at))[0];
+    const due = await Promise.all(
+      dueToday.map(async (raw) => {
         const n = await hydrateNoteMedia(raw);
         return {
           id: n.id,
@@ -100,10 +194,16 @@ function sendNotchCatches() {
         };
       }),
     );
-    const json = JSON.stringify(catches);
+    const payload = {
+      due,
+      upcoming: nextUpcoming
+        ? { id: nextUpcoming.id, title: nextUpcoming.title || nextUpcoming.body || "Upcoming reminder", at: nextUpcoming.reminder!.at }
+        : null,
+    };
+    const json = JSON.stringify(payload);
     if (json === lastCatches) return;
     lastCatches = json;
-    emitTauriEvent("ember:catches", catches);
+    emitTauriEvent("ember:catches", payload);
   })();
 }
 
@@ -119,35 +219,44 @@ export function pushNotchUpdate(expandTitle?: string, alert = false, noteId?: st
 function showRecentCatchesDigest() {
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
   if (!getDesktopPrefs().notchEnabled) return;
-  const today = new Date().toISOString().slice(0, 10);
+  const now = Date.now();
+  const today = localDayKey(now);
   if (localStorageAdapter.get(DIGEST_KEY) === today) return;
-  const cutoff = Date.now() - 4 * 24 * 60 * 60 * 1000;
-  const recent = notesService
+  const localDevice = getLocalDevice();
+  const localPlace = getDevicePlace(localDevice.id);
+  const dueToday = notesService
     .list()
-    .filter((n) => n.status !== "archived" && n.status !== "completed" && Date.parse(n.createdAt) >= cutoff)
-    .slice(0, 4);
-  if (!recent.length) return;
+    .filter(
+      (n) =>
+        n.status !== "archived" &&
+        n.status !== "completed" &&
+        Boolean(n.reminder) &&
+        isDueTodayLocal(n.reminder!.at, now) &&
+        shouldShowReminderOnDevice(n, localDevice, localPlace),
+    )
+    .slice(0, 5);
+  if (!dueToday.length) return;
   localStorageAdapter.set(DIGEST_KEY, today);
   void emitDesktopNotch(
-    `Ember · ${recent.length} recent catch${recent.length > 1 ? "es" : ""}`,
-    recent.map((n) => n.title || n.body || "Untitled catch"),
+    `Ember · ${dueToday.length} reminder${dueToday.length > 1 ? "s" : ""} due today`,
+    dueToday.slice(0, 4).map((n) => n.title || n.body || "Untitled catch"),
   );
 }
 
-async function notify(noteId: string, title: string, body: string) {
+async function notify(noteId: string, reminderAt: string, title: string, body: string) {
   if (focusMode.active()) {
-    setTimeout(() => void notify(noteId, title, body), 60_000);
+    setTimeout(() => void notify(noteId, reminderAt, title, body), 60_000);
     return;
   }
   const sent = readSet(NOTIFIED_KEY);
-  const today = new Date().toISOString().slice(0, 10);
-  if (sent[noteId] === true || sent[`${noteId}:${today}`] === true) return;
+  const notifiedKey = `${noteId}::${reminderAt}`;
+  if (sent[notifiedKey] === true) return;
 
   if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
     void emitDesktopNotch(title || "Ember reminder", [body || "Your reminder is due."], noteId);
     playAttentionChime();
-    startChimeRepeats(noteId);
-    sent[`${noteId}:${today}`] = true;
+    startChimeRepeats(noteId, reminderAt);
+    sent[notifiedKey] = true;
     writeSet(NOTIFIED_KEY, sent);
     if (!getDesktopPrefs().soundEnabled) {
       try {
@@ -175,7 +284,7 @@ async function notify(noteId: string, title: string, body: string) {
         window.location.assign(`/notes/${encodeURIComponent(noteId)}`);
       };
     }
-    sent[`${noteId}:${today}`] = true;
+    sent[notifiedKey] = true;
     writeSet(NOTIFIED_KEY, sent);
   } catch {
     /* Browser or OS notification settings can refuse display. */
@@ -207,64 +316,72 @@ export function collectOverdueReminders(
   device: { id: string; kind: "phone" | "computer" },
   devicePlace: DevicePlace | null,
 ): Note[] {
-  const today = new Date(nowMs).toISOString().slice(0, 10);
+  const startToday = startOfLocalDayMs(nowMs);
   return notes
     .filter((note) => {
       if (!note.reminder || note.status === "completed" || note.status === "archived") return false;
       if (!shouldShowReminderOnDevice(note, device, devicePlace)) return false;
       const due = new Date(note.reminder.at).getTime();
-      if (!Number.isFinite(due) || due > nowMs) return false;
-      return notified[`${note.id}:${today}`] !== true && notified[note.id] !== true;
+      if (!Number.isFinite(due) || due < startToday || due > nowMs) return false;
+      return notified[`${note.id}::${note.reminder.at}`] !== true;
     })
     .sort((a, b) => new Date(a.reminder!.at).getTime() - new Date(b.reminder!.at).getTime());
-}
-
-function notifyOverdueOnPc(overdue: Note[], nowMs: number) {
-  if (!overdue.length) return;
-  const sent = readSet(NOTIFIED_KEY);
-  const today = new Date(nowMs).toISOString().slice(0, 10);
-  for (const n of overdue) sent[`${n.id}:${today}`] = true;
-  writeSet(NOTIFIED_KEY, sent);
-
-  if (focusMode.active()) return;
-  const title =
-    overdue.length === 1
-      ? overdue[0]!.title || "Ember reminder"
-      : `${overdue.length} overdue reminders`;
-  const items =
-    overdue.length === 1
-      ? [overdue[0]!.body || "Your reminder is due."]
-      : overdue.slice(0, 4).map((n) => n.title || n.body || "Untitled reminder");
-  void emitDesktopNotch(title, items, overdue.length === 1 ? overdue[0]!.id : undefined);
-  playAttentionChime();
 }
 
 function schedule() {
   for (const timer of timers.values()) clearTimeout(timer);
   timers.clear();
+  if (midnightTimer) clearTimeout(midnightTimer);
+
   const now = Date.now();
+  advancePassedRecurringReminders(now);
+
   const notified = readSet(NOTIFIED_KEY);
   const localDevice = getLocalDevice();
   const localPlace = getDevicePlace(localDevice.id);
   const allNotes = notesService.list();
+  const startToday = startOfLocalDayMs(now);
 
-  if (localDevice.kind === "computer") {
-    const overdue = collectOverdueReminders(allNotes, now, notified, localDevice, localPlace);
-    if (overdue.length) notifyOverdueOnPc(overdue, now);
-  }
+  const msToMidnight = Math.max(1_000, endOfLocalDayMs(now) - now + 50);
+  midnightTimer = setTimeout(() => {
+    sendNotchCatches();
+    schedule();
+  }, Math.min(msToMidnight, 2_147_000_000));
 
   for (const note of allNotes) {
     if (!note.reminder || note.status === "completed" || note.status === "archived") continue;
     if (!shouldShowReminderOnDevice(note, localDevice, localPlace)) continue;
     const due = new Date(note.reminder.at).getTime();
     if (!Number.isFinite(due)) continue;
-    const today = new Date(now).toISOString().slice(0, 10);
-    const key = `${note.id}:${today}`;
+    const key = `${note.id}::${note.reminder.at}`;
     if (due <= now) {
-      if (localDevice.kind !== "computer" && notified[key] !== true && notified[note.id] !== true) {
-        void notify(note.id, note.title, note.body || "Your reminder is due.");
+      // Only alert for reminders due today (local time); never burst old alerts from previous days.
+      if (due >= startToday && notified[key] !== true) {
+        void notify(note.id, note.reminder.at, note.title, note.body || "Your reminder is due.");
       }
       continue;
+    }
+    const preDelay = due - 5 * 60_000 - now;
+    const preKey = `${key}::pre5`;
+    if (preDelay <= 0 && notified[preKey] !== true) {
+      notified[preKey] = true;
+      writeSet(NOTIFIED_KEY, notified);
+      void emitDesktopNotch(note.title || "Upcoming reminder", ["In 5 minutes"], note.id);
+    } else if (preDelay > 0 && preDelay <= 2_147_000_000) {
+      timers.set(
+        `${note.id}:pre5`,
+        setTimeout(() => {
+          const cur = notesService.get(note.id);
+          if (cur?.reminder && cur.status !== "completed" && cur.status !== "archived") {
+            const sent = readSet(NOTIFIED_KEY);
+            if (sent[preKey] !== true) {
+              sent[preKey] = true;
+              writeSet(NOTIFIED_KEY, sent);
+              void emitDesktopNotch(cur.title || "Upcoming reminder", ["In 5 minutes"], cur.id);
+            }
+          }
+        }, preDelay),
+      );
     }
     const delay = Math.min(due - now, 2_147_000_000);
     timers.set(
@@ -272,8 +389,9 @@ function schedule() {
       setTimeout(() => {
         const current = notesService.get(note.id);
         if (current?.reminder && current.status !== "completed" && current.status !== "archived") {
-          void notify(note.id, current.title, current.body || "Your reminder is due.");
+          void notify(note.id, current.reminder.at, current.title, current.body || "Your reminder is due.");
         }
+        sendNotchCatches();
         schedule();
       }, delay),
     );
@@ -300,7 +418,7 @@ function startLocationWatch() {
           const inside = distanceMeters(coords.latitude, coords.longitude, location.latitude, location.longitude) <= location.radiusMeters;
           const previous = states[note.id];
           if (typeof previous === "boolean" && previous !== inside && (inside ? location.trigger === "arrive" : location.trigger === "leave")) {
-            void notify(note.id, note.title, `${inside ? "You arrived at" : "You left"} ${location.label}.`);
+            void notify(note.id, note.reminder!.at, note.title, `${inside ? "You arrived at" : "You left"} ${location.label}.`);
           }
           states[note.id] = inside;
         }
@@ -414,6 +532,8 @@ export function startReminderRuntime() {
     unsubscribe = undefined;
     for (const timer of timers.values()) clearTimeout(timer);
     timers.clear();
+    if (midnightTimer) clearTimeout(midnightTimer);
+    midnightTimer = undefined;
     for (const rep of chimeRepeats.values()) clearTimeout(rep.timer);
     chimeRepeats.clear();
     if (watchId !== undefined) navigator.geolocation?.clearWatch(watchId);

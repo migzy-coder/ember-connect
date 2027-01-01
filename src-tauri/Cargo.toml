@@ -1,6 +1,6 @@
 [package]
 name = "ember-desktop"
-version = "1.0.11"
+version = "1.0.12"
 description = "Ember desktop app"
 authors = ["Ember"]
 edition = "2021"
@@ -14,7 +14,9 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 arboard = "3"
+dirs = "6"
 drag = "2"
+notify = "7"
 open = "5"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -23,3 +25,6 @@ tauri-plugin-autostart = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows = { version = "0.58", features = ["Media_Control", "Storage_Streams", "Foundation"] }

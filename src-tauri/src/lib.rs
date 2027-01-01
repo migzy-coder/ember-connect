@@ -1,4 +1,6 @@
+mod media;
 mod notch;
+mod screenshots;
 
 use serde_json::Value;
 use std::sync::{Mutex, OnceLock};
@@ -172,6 +174,7 @@ pub fn run() {
             notch::notch_focus,
             notch::notch_catch_action,
             notch::notch_drag_file,
+            notch::notch_drag_screenshot,
             notch::notch_action
         ])
         .on_window_event(|window, event| {

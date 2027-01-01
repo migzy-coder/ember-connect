@@ -35,9 +35,13 @@ function Home() {
       setSyncPromptDismissed(false);
     }
   }, []);
+  const now = Date.now();
   const upcoming = notes
-    .filter((note) => !note.readAt && note.reminder && note.status !== "completed" && note.status !== "archived")
-    .sort((a, b) => (a.reminder?.at ?? "").localeCompare(b.reminder?.at ?? ""))[0];
+    .filter((note) => !note.readAt && note.reminder && note.status !== "completed" && note.status !== "archived" && Date.parse(note.reminder.at) > now)
+    .sort((a, b) => Date.parse(a.reminder!.at) - Date.parse(b.reminder!.at))[0];
+  const missed = notes
+    .filter((note) => note.reminder && note.status !== "completed" && note.status !== "archived" && Date.parse(note.reminder.at) <= now)
+    .sort((a, b) => Date.parse(b.reminder!.at) - Date.parse(a.reminder!.at));
   const recent = notes.filter((note) => !note.readAt && note.status !== "archived" && note.status !== "completed").slice(0, 3);
   const readCount = notes.filter((note) => Boolean(note.readAt)).length;
   const showGuestSyncBanner = Boolean(auth?.isLoaded && !auth.isSignedIn && notes.length > 0 && !syncPromptDismissed);
@@ -63,6 +67,21 @@ function Home() {
           <span className="min-w-0 flex-1"><span className="block truncate font-medium">{upcoming.title}</span><span className="mt-1 block text-xs text-muted-foreground">{upcoming.reminder && new Date(upcoming.reminder.at).toLocaleString()}</span></span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
         </Link>
+      </section>}
+      {missed.length > 0 && <section className="mt-6">
+        <h2 className="mb-2 text-sm font-medium text-bug">{fr ? `Manqués (${missed.length})` : `Missed (${missed.length})`}</h2>
+        <div className="space-y-2">
+          {missed.slice(0, 5).map((note) => (
+            <Link key={note.id} to="/notes/$id" params={{ id: note.id }} className="flex items-center gap-3 rounded-xl border border-bug/25 bg-card p-3.5 active:scale-[0.99]">
+              <Bell className="size-4 shrink-0 text-bug" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-medium">{note.title}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">{note.reminder && new Date(note.reminder.at).toLocaleString()}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+            </Link>
+          ))}
+        </div>
       </section>}
       {showGuestSyncBanner && (
         <div className="mt-5 flex items-start gap-3 rounded-2xl border border-border bg-card p-4">
