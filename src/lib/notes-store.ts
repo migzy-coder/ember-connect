@@ -225,15 +225,40 @@ function save(next: Note[]) {
 }
 
 function queueUpsert(note: Note) { try { syncQueue.enqueueUpsert(note); } catch { /* Local saving remains available when the outbox is full. */ } }
-function nextRecurringAt(note: Note): string | null {
+
+export function addMonthsClamped(base: Date, months: number): Date {
+  const targetYear = base.getFullYear();
+  const targetMonth = base.getMonth() + months;
+  const day = base.getDate();
+  const firstOfTarget = new Date(targetYear, targetMonth, 1, base.getHours(), base.getMinutes(), base.getSeconds(), base.getMilliseconds());
+  const daysInTargetMonth = new Date(firstOfTarget.getFullYear(), firstOfTarget.getMonth() + 1, 0).getDate();
+  firstOfTarget.setDate(Math.min(day, daysInTargetMonth));
+  return firstOfTarget;
+}
+
+export function nextRecurringAt(note: Note, anchorDay?: number): string | null {
   const reminder = note.reminder;
   if (!reminder?.recurrence) return null;
-  const next = new Date(reminder.at);
+  const base = new Date(reminder.at);
+  if (!Number.isFinite(base.getTime())) return null;
   const interval = Math.max(1, reminder.recurrence.interval || 1);
-  if (reminder.recurrence.frequency === "daily") next.setDate(next.getDate() + interval);
-  else if (reminder.recurrence.frequency === "weekly") next.setDate(next.getDate() + interval * 7);
-  else next.setMonth(next.getMonth() + interval);
-  return next.toISOString();
+  if (reminder.recurrence.frequency === "daily") {
+    const next = new Date(base.getTime());
+    next.setDate(next.getDate() + interval);
+    return next.toISOString();
+  }
+  if (reminder.recurrence.frequency === "weekly") {
+    const next = new Date(base.getTime());
+    next.setDate(next.getDate() + interval * 7);
+    return next.toISOString();
+  }
+  const desiredDay = anchorDay ?? base.getDate();
+  const withAnchor = new Date(base.getTime());
+  withAnchor.setDate(1);
+  const moved = addMonthsClamped(withAnchor, interval);
+  const maxDay = new Date(moved.getFullYear(), moved.getMonth() + 1, 0).getDate();
+  moved.setDate(Math.min(desiredDay, maxDay));
+  return moved.toISOString();
 }
 
 function create(input: NewNote): Note {

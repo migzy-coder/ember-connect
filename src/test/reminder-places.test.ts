@@ -19,7 +19,7 @@ function makeNote(id: string, title: string, at: string, place?: "anywhere" | "h
   };
 }
 
-describe("PC places and overdue reminders", () => {
+describe("PC places and due-today reminders", () => {
   it("shows reminders matching each PC's place or Anywhere, while the phone receives all", () => {
     const homePc = { id: "pc-home", kind: "computer" as const };
     const workPc = { id: "pc-work", kind: "computer" as const };
@@ -36,23 +36,28 @@ describe("PC places and overdue reminders", () => {
     expect(all.filter((n) => shouldShowReminderOnDevice(n, phone, null)).map((n) => n.id)).toEqual(["n1", "n2", "n3", "n4"]);
   });
 
-  it("collects all unfinished overdue reminders together when a PC opens the next day", () => {
+  it("collects only unfinished reminders due today (local time) whose time has arrived, tracked by id + reminder.at", () => {
     const homePc = { id: "pc-home", kind: "computer" as const };
-    const nowMs = Date.parse("2026-12-27T09:00:00Z");
+    const now = new Date(2026, 11, 27, 14, 0, 0);
+    const nowMs = now.getTime();
+    const todayMorning = new Date(2026, 11, 27, 9, 0, 0).toISOString();
+    const todayNoon = new Date(2026, 11, 27, 12, 0, 0).toISOString();
+    const yesterday = new Date(2026, 11, 26, 20, 0, 0).toISOString();
+    const tomorrow = new Date(2026, 11, 28, 10, 0, 0).toISOString();
 
-    const overdueYesterdayMorning = makeNote("o1", "Yesterday morning", "2026-12-26T08:00:00Z", "anywhere");
-    const overdueYesterdayEvening = makeNote("o2", "Yesterday evening", "2026-12-26T20:00:00Z", "home");
-    const overdueOtherPlace = makeNote("o3", "Work task", "2026-12-26T12:00:00Z", "work");
-    const completedYesterday = makeNote("o4", "Already done", "2026-12-26T10:00:00Z", "home", "completed");
-    const upcomingTomorrow = makeNote("o5", "Tomorrow", "2026-12-28T10:00:00Z", "home");
+    const notes = [
+      makeNote("t2", "Today noon", todayNoon, "home"),
+      makeNote("t1", "Today morning", todayMorning, "anywhere"),
+      makeNote("old", "Yesterday", yesterday, "home"),
+      makeNote("work", "Work task", todayMorning, "work"),
+      makeNote("done", "Already done", todayMorning, "home", "completed"),
+      makeNote("future", "Tomorrow", tomorrow, "home"),
+    ];
 
-    const notes = [overdueYesterdayEvening, overdueYesterdayMorning, overdueOtherPlace, completedYesterday, upcomingTomorrow];
-    const overdue = collectOverdueReminders(notes, nowMs, {}, homePc, "home");
+    const due = collectOverdueReminders(notes, nowMs, {}, homePc, "home");
+    expect(due.map((n) => n.id)).toEqual(["t1", "t2"]);
 
-    expect(overdue.map((n) => n.id)).toEqual(["o1", "o2"]);
-
-    const today = new Date(nowMs).toISOString().slice(0, 10);
-    const notified = { [`o1:${today}`]: true, [`o2:${today}`]: true };
+    const notified = { [`t1::${todayMorning}`]: true, [`t2::${todayNoon}`]: true };
     expect(collectOverdueReminders(notes, nowMs + 60_000, notified, homePc, "home")).toEqual([]);
   });
 });
