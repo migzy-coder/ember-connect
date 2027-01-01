@@ -5,30 +5,62 @@
 <title>Ember Notch</title>
 <style>
 :root{
-  --ease:cubic-bezier(.65,.05,.2,1);
-  --bg:#151412;
-  --surface:#1e1d1a;
-  --glass:rgba(255,255,255,.12);
+  --open-ease:linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017, 1.077 20.4%, 1.087 22.7%, 1.072 25.3%, 1.014 31.8%, 0.994 35.6%, 0.989 39.8%, 1);
+  --close-ease:cubic-bezier(.32,.72,0,1);
+  --bg:#0d0d0c;
+  --surface:#181715;
+  --glass:rgba(255,255,255,.10);
   --accent:#ff8a4c;
   --text:#f4f1ea;
   --muted:rgba(244,241,234,.58);
 }
 *{box-sizing:border-box;margin:0}
 html,body{width:100%;height:100%;overflow:hidden;background:transparent;font:13px "Inter","Segoe UI",system-ui,sans-serif;color:var(--text);user-select:none}
+.stage{width:100%;height:100%;display:flex;justify-content:center;align-items:flex-start}
 main{
   position:relative;
-  margin:0 auto;
   width:200px;
   height:34px;
   background:var(--bg);
-  border:1px solid rgba(255,255,255,.1);
+  border:1px solid rgba(255,255,255,.08);
   border-top:0;
   border-radius:0 0 18px 18px;
-  overflow:hidden;
-  box-shadow:0 12px 32px rgba(0,0,0,.45);
-  transition:width .55s var(--ease),height .55s var(--ease),border-radius .55s var(--ease);
+  overflow:visible;
+  box-shadow:none;
+  transition:
+    width 320ms var(--close-ease),
+    height 320ms var(--close-ease),
+    border-radius 320ms var(--close-ease),
+    box-shadow 260ms ease;
 }
-body.open main{width:520px;height:296px;border-radius:0 0 26px 26px}
+body.peek main,body.open main{
+  transition:
+    width 420ms var(--open-ease),
+    height 420ms var(--open-ease),
+    border-radius 420ms var(--open-ease),
+    box-shadow 320ms ease;
+  box-shadow:0 16px 40px rgba(0,0,0,.55);
+}
+body.peek main{width:360px;height:76px;border-radius:0 0 22px 22px}
+body.open main{width:620px;height:340px;border-radius:0 0 26px 26px}
+/* Subtle inward curves at the top-left and top-right screen-edge joins */
+main::before,main::after{
+  content:"";
+  position:absolute;
+  top:0;
+  width:12px;
+  height:12px;
+  pointer-events:none;
+}
+main::before{
+  left:-12px;
+  background:radial-gradient(circle at 0 100%, transparent 11px, var(--bg) 11.5px);
+}
+main::after{
+  right:-12px;
+  background:radial-gradient(circle at 100% 100%, transparent 11px, var(--bg) 11.5px);
+}
+.clip{width:100%;height:100%;overflow:hidden;border-radius:inherit}
 header{
   height:34px;
   padding:0 14px;
@@ -44,16 +76,24 @@ b{color:var(--accent);font-size:11px}
 .inner{
   padding:4px 14px 12px;
   opacity:0;
-  transform:translateY(8px);
+  filter:blur(8px);
+  transform:translateY(6px);
   pointer-events:none;
-  transition:opacity .35s ease,transform .4s var(--ease);
+  transition:opacity 180ms ease,filter 180ms ease,transform 200ms var(--close-ease);
 }
-body.open .inner{
+body.open .inner,body.peek .inner{
   opacity:1;
+  filter:blur(0);
   transform:none;
   pointer-events:auto;
-  transition:opacity .45s ease .12s,transform .5s var(--ease) .08s;
+  transition:opacity 240ms ease 100ms,filter 260ms ease 100ms,transform 300ms var(--open-ease) 100ms;
 }
+.peek-bar{display:none;align-items:center;gap:10px;padding:4px 2px}
+body.peek .peek-bar{display:flex}
+body.peek .open-only{display:none}
+.peek-text{flex:1;min-width:0}
+.peek-title{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.peek-sub{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 nav{display:flex;gap:4px;margin-bottom:8px;align-items:center}
 button{
   background:rgba(255,255,255,.08);
@@ -65,7 +105,7 @@ button{
   font-size:12px;
   font-weight:500;
   cursor:pointer;
-  transition:background .25s ease,color .25s ease,transform .15s var(--ease);
+  transition:background .2s ease,color .2s ease,transform .15s ease;
 }
 button:hover{color:var(--text);background:var(--glass)}
 button:active{transform:scale(.95)}
@@ -87,7 +127,7 @@ body.open #quickForm.show{display:flex}
   transition:border-color .25s ease;
 }
 #quickForm input:focus{border-color:var(--accent)}
-#list{height:186px;overflow:auto;padding-right:2px}
+#list{height:224px;overflow:auto;padding-right:2px}
 .row{
   display:flex;
   gap:6px;
@@ -96,12 +136,8 @@ body.open #quickForm.show{display:flex}
   border-radius:14px;
   padding:7px 10px;
   margin-bottom:6px;
-  opacity:0;
-  transform:translateY(8px);
-  transition:opacity .32s ease,transform .35s var(--ease),background .2s ease;
 }
-body.open .row{opacity:1;transform:none}
-.row:hover{background:#262521}
+.row:hover{background:#24231f}
 .row span{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .row[draggable="true"]{cursor:grab}
 #list img{display:block;width:100%;max-height:105px;object-fit:contain;border-radius:12px;margin-bottom:6px}
@@ -110,58 +146,109 @@ body.open .row{opacity:1;transform:none}
 .row:has(img.big){flex-wrap:wrap}
 p{color:var(--muted);text-align:center;padding:24px}
 @media (prefers-reduced-motion:reduce){
-  main,.inner,.row,button{transition-duration:.01s !important;transition-delay:0s !important}
+  main,.inner,button{transition-duration:10ms !important;transition-delay:0ms !important;filter:none !important}
 }
 </style>
 </head>
 <body>
+<div class="stage">
 <main id="shell">
+<div class="clip">
 <header id="dragBar" title="Ctrl + drag to move">
   <span class="brand"><b>●</b> Ember</span>
   <span id="count" class="hint"></span>
 </header>
 <div class="inner">
-  <nav id="tabs"></nav>
-  <form id="quickForm" class="show"><input id="quickInput" placeholder="Quick catch…" autocomplete="off"><button type="submit" class="on">Add</button></form>
-  <div id="list"></div>
+  <div id="peekBar" class="peek-bar">
+    <div class="peek-text">
+      <div id="peekTitle" class="peek-title">Ember</div>
+      <div id="peekSub" class="peek-sub"></div>
+    </div>
+  </div>
+  <div class="open-only">
+    <nav id="tabs"></nav>
+    <form id="quickForm" class="show"><input id="quickInput" placeholder="Quick catch…" autocomplete="off"><button type="submit" class="on">Add</button></form>
+    <div id="list"></div>
+  </div>
+</div>
 </div>
 </main>
+</div>
 <script>
-const invoke = (cmd, args) => window.__TAURI_INTERNALS__.invoke(cmd, args);
+const internals = window.__TAURI_INTERNALS__;
+const invoke = (cmd, args) => internals.invoke(cmd, args);
+const listen = (event, cb) => {
+  const id = internals.transformCallback((ev) => cb(ev.payload));
+  return invoke("plugin:event|listen", { event, target: { kind: "Any" }, handler: id });
+};
 const $ = (id) => document.getElementById(id);
-let tab = "Catches", data, seq = 0, seen = "", closeTimer, shrinkTimer;
+
+let tab = "Catches", data, seq = 0;
+let hoverTimer, closeTimer, shrinkTimer, peekTimer;
 let media = {}, voice;
 let catches = [], catchesSeq = 0, big = "", player = new Audio(), playing = "";
-let dragging = false, lastX = 0;
+let dragging = false, lastX = 0, hovered = false;
+let mode = "compact";
 player.onended = () => { playing = ""; draw(); };
 
-function openNotch() {
-  clearTimeout(closeTimer);
+function setMode(next) {
   clearTimeout(shrinkTimer);
-  invoke("notch_expand", { expanded: true });
-  requestAnimationFrame(() => document.body.classList.add("open"));
+  mode = next;
+  if (next === "open" || next === "peek") {
+    invoke("notch_expand", { expanded: true, mode: next }).catch(() => {});
+    document.body.classList.toggle("open", next === "open");
+    document.body.classList.toggle("peek", next === "peek");
+  } else {
+    invoke("notch_focus", { focus: false }).catch(() => {});
+    $("quickInput").blur();
+    document.body.classList.remove("open", "peek");
+    shrinkTimer = setTimeout(() => {
+      if (mode === "compact") invoke("notch_expand", { expanded: false, mode: "compact" }).catch(() => {});
+    }, 320);
+  }
 }
 
-function closeNotch() {
-  clearTimeout(closeTimer);
-  clearTimeout(shrinkTimer);
-  invoke("notch_focus", { focus: false });
-  $("quickInput").blur();
-  document.body.classList.remove("open");
-  shrinkTimer = setTimeout(() => invoke("notch_expand", { expanded: false }), 520);
+function triggerPeek(title, sub) {
+  if (mode === "open") return;
+  $("peekTitle").textContent = title || "Ember";
+  $("peekSub").textContent = sub || "";
+  clearTimeout(peekTimer);
+  setMode("peek");
+  peekTimer = setTimeout(() => {
+    if (!hovered && mode === "peek") setMode("compact");
+  }, 4000);
 }
 
-const collapseIn = (ms) => {
+$("shell").addEventListener("mouseenter", () => {
+  hovered = true;
   clearTimeout(closeTimer);
+  clearTimeout(hoverTimer);
+  if (mode === "peek") {
+    clearTimeout(peekTimer);
+    return;
+  }
+  hoverTimer = setTimeout(() => {
+    if (hovered && !dragging) setMode("open");
+  }, 300);
+});
+
+$("shell").addEventListener("mouseleave", () => {
+  hovered = false;
+  clearTimeout(hoverTimer);
+  clearTimeout(closeTimer);
+  if (dragging || document.activeElement === $("quickInput")) return;
+  if (mode === "peek") {
+    peekTimer = setTimeout(() => {
+      if (!hovered && mode === "peek") setMode("compact");
+    }, 350);
+    return;
+  }
   closeTimer = setTimeout(() => {
-    if (!dragging && document.activeElement !== $("quickInput")) closeNotch();
-  }, ms);
-};
+    if (!hovered && !dragging && document.activeElement !== $("quickInput")) setMode("compact");
+  }, 350);
+});
 
-$("shell").onmouseenter = () => openNotch();
-$("shell").onmouseleave = () => collapseIn(350);
-
-// Ctrl + mouse drag on the notch moves it horizontally so it never covers browser tabs behind it.
+// Ctrl + mouse drag moves the notch horizontally.
 $("dragBar").addEventListener("mousedown", (e) => {
   if (!e.ctrlKey || e.button !== 0) return;
   e.preventDefault();
@@ -174,7 +261,7 @@ window.addEventListener("mousemove", (e) => {
   const dx = e.screenX - lastX;
   if (Math.abs(dx) >= 2) {
     lastX = e.screenX;
-    invoke("notch_move", { dx, expanded: document.body.classList.contains("open") }).catch(() => {});
+    invoke("notch_move", { dx, expanded: mode === "open", mode }).catch(() => {});
   }
 });
 window.addEventListener("mouseup", () => {
@@ -184,7 +271,13 @@ window.addEventListener("mouseup", () => {
 });
 
 $("quickInput").onmousedown = () => invoke("notch_focus", { focus: true });
-$("quickInput").onblur = () => { invoke("notch_focus", { focus: false }); collapseIn(450); };
+$("quickInput").onblur = () => {
+  invoke("notch_focus", { focus: false });
+  if (!hovered) {
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => { if (!hovered) setMode("compact"); }, 350);
+  }
+};
 $("quickForm").onsubmit = async (e) => {
   e.preventDefault();
   const text = $("quickInput").value.trim();
@@ -193,7 +286,7 @@ $("quickForm").onsubmit = async (e) => {
   await invoke("notch_catch_action", { kind: "create", text });
 };
 
-const act = async (action, index = 0) => { await invoke("notch_action", { action, index }); refresh(true); };
+const act = async (action, index = 0) => { await invoke("notch_action", { action, index }); };
 function button(label, onclick, on, extraClass = "") {
   const el = document.createElement("button");
   el.textContent = label; el.onclick = onclick;
@@ -203,7 +296,6 @@ function button(label, onclick, on, extraClass = "") {
 function row(text, idx, ...buttons) {
   const el = document.createElement("div"), span = document.createElement("span");
   el.className = "row";
-  el.style.transitionDelay = `${Math.min(idx, 5) * 35}ms`;
   span.textContent = text; span.title = text;
   el.append(span, ...buttons); $("list").append(el);
   return el;
@@ -213,6 +305,7 @@ function empty(text) {
 }
 
 function draw() {
+  if (!data) return;
   $("tabs").replaceChildren(
     ...["Catches", "Files", "Clipboard"].map((t) => button(t, () => { tab = t; draw(); }, t === tab)),
     button("Open", () => act("open-main"), false, "open-app"),
@@ -223,7 +316,7 @@ function draw() {
   $("count").textContent = data.files.length ? data.files.length + " files" : "";
   if (tab === "Catches") {
     if (data.alert_items.length) data.alert_items.forEach((t, i) => row(t, i));
-    else if (!catches.length) empty("No catches yet");
+    else if (!catches.length) empty("No catches due today");
     if (media.photo) {
       const img = document.createElement("img");
       img.src = media.photo; img.alt = "Photo catch"; $("list").append(img);
@@ -290,12 +383,9 @@ function draw() {
   }
 }
 
-async function refresh(force) {
-  const next = await invoke("notch_state");
-  const json = JSON.stringify(next);
-  if (!force && json === seen) return;
+async function applyState(next) {
   const newFile = data && next.files[0] !== data.files[0];
-  data = next; seen = json;
+  data = next;
   if (next.catches_seq !== catchesSeq) {
     catchesSeq = next.catches_seq;
     catches = (await invoke("notch_catches")) || [];
@@ -306,18 +396,23 @@ async function refresh(force) {
     voice?.pause();
     voice = media.audio ? new Audio(media.audio) : undefined;
     if (voice) voice.onended = draw;
-    tab = "Catches"; openNotch(); collapseIn(8000);
-  } else if (newFile) { tab = "Files"; openNotch(); collapseIn(4000); }
+    triggerPeek(next.alert_title, next.alert_items?.[0] || "Reminder due");
+  } else if (newFile) {
+    tab = "Files";
+    triggerPeek("File added", next.files[0].split(/[\\/]/).pop());
+  }
   draw();
 }
+
 window.addEventListener("keydown", (e) => {
   if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === "n") {
     e.preventDefault();
     act("hide-notch");
   }
 });
-refresh(true);
-setInterval(() => refresh(false), 700);
+
+void listen("ember:notch-state", (payload) => void applyState(payload));
+void invoke("notch_state").then((initial) => applyState(initial));
 </script>
 </body>
 </html>
