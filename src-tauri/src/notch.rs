@@ -40,6 +40,8 @@ pub struct Data {
     alert_seq: u64,
     alert_title: String,
     alert_items: Vec<String>,
+    alert_note_id: Option<String>,
+    alert_join_url: Option<String>,
     // Sent separately, so the 700 ms poll stays small.
     #[serde(skip)]
     media: Media,
@@ -63,6 +65,8 @@ impl Default for Data {
             alert_seq: 0,
             alert_title: String::new(),
             alert_items: Vec::new(),
+            alert_note_id: None,
+            alert_join_url: None,
             media: Media::default(),
             last_seen: String::new(),
             last_img_sig: (0, 0, 0),
@@ -506,6 +510,8 @@ pub fn alert(app: &AppHandle, payload: &str) {
         .as_array()
         .map(|a| a.iter().filter_map(|v| v.as_str().map(String::from)).take(4).collect())
         .unwrap_or_default();
+    data.alert_note_id = value["noteId"].as_str().map(String::from);
+    data.alert_join_url = value["joinUrl"].as_str().filter(|u| u.starts_with("https://")).map(String::from);
     data.media = Media {
         photo: value["photo"].as_str().filter(|v| v.starts_with("data:image/")).map(String::from),
         audio: value["audio"].as_str().filter(|v| v.starts_with("data:audio/")).map(String::from),
@@ -709,6 +715,18 @@ pub fn notch_action(
             }
         }
         "clear" => data.clips.clear(),
+        "delete-clip" => {
+            if index < data.clips.len() {
+                data.clips.remove(index);
+            }
+        }
+        "clear-files" => data.files.clear(),
+        "open-url" => {
+            let url = data.alert_join_url.clone().ok_or("No meeting link")?;
+            if url.starts_with("https://") {
+                open::that_detached(url).map_err(|e| e.to_string())?;
+            }
+        }
         "copy" => {
             let entry = data.clips.get(index).cloned().ok_or("Item not found")?;
             if entry.kind == "image" {

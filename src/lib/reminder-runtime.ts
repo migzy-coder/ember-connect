@@ -124,14 +124,36 @@ function startChimeRepeats(noteId: string, reminderAt: string) {
   scheduleNext(0);
 }
 
+export function extractMeetingJoinUrl(text: string): string | undefined {
+  const match = text.match(/https:\/\/[^\s<>")]+/gi);
+  if (!match) return undefined;
+  return match.find((url) => {
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      return (
+        host === "zoom.us" ||
+        host.endsWith(".zoom.us") ||
+        host === "meet.google.com" ||
+        host === "teams.microsoft.com" ||
+        host === "teams.live.com"
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
 async function emitDesktopNotch(title: string, items: string[], noteId?: string) {
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return;
   if (!getDesktopPrefs().notchEnabled) return;
   const rawNote = noteId ? notesService.get(noteId) : undefined;
   const note = rawNote ? await hydrateNoteMedia(rawNote) : undefined;
+  const joinUrl = note ? extractMeetingJoinUrl(`${note.title}\n${note.body}`) : undefined;
   emitTauriEvent("ember:show-notch", {
     title,
     items: items.slice(0, 4),
+    noteId,
+    joinUrl,
     photo: note?.photoDataUrl,
     audio: note?.audioDataUrl,
   });
@@ -144,19 +166,23 @@ function sendNotchCatches() {
     const now = Date.now();
     const localDevice = getLocalDevice();
     const localPlace = getDevicePlace(localDevice.id);
-    const dueToday = notesService
+    const activeReminders = notesService
       .list()
       .filter(
         (n) =>
           n.status !== "archived" &&
           n.status !== "completed" &&
           Boolean(n.reminder) &&
-          isDueTodayLocal(n.reminder!.at, now) &&
           shouldShowReminderOnDevice(n, localDevice, localPlace),
-      )
+      );
+    const dueToday = activeReminders
+      .filter((n) => isDueTodayLocal(n.reminder!.at, now))
       .sort((a, b) => Date.parse(a.reminder!.at) - Date.parse(b.reminder!.at))
       .slice(0, 5);
-    const catches = await Promise.all(
+    const nextUpcoming = activeReminders
+      .filter((n) => Date.parse(n.reminder!.at) > now)
+      .sort((a, b) => Date.parse(a.reminder!.at) - Date.parse(b.reminder!.at))[0];
+    const due = await Promise.all(
       dueToday.map(async (raw) => {
         const n = await hydrateNoteMedia(raw);
         return {
@@ -168,10 +194,16 @@ function sendNotchCatches() {
         };
       }),
     );
-    const json = JSON.stringify(catches);
+    const payload = {
+      due,
+      upcoming: nextUpcoming
+        ? { id: nextUpcoming.id, title: nextUpcoming.title || nextUpcoming.body || "Upcoming reminder", at: nextUpcoming.reminder!.at }
+        : null,
+    };
+    const json = JSON.stringify(payload);
     if (json === lastCatches) return;
     lastCatches = json;
-    emitTauriEvent("ember:catches", catches);
+    emitTauriEvent("ember:catches", payload);
   })();
 }
 
@@ -328,6 +360,28 @@ function schedule() {
         void notify(note.id, note.reminder.at, note.title, note.body || "Your reminder is due.");
       }
       continue;
+    }
+    const preDelay = due - 5 * 60_000 - now;
+    const preKey = `${key}::pre5`;
+    if (preDelay <= 0 && notified[preKey] !== true) {
+      notified[preKey] = true;
+      writeSet(NOTIFIED_KEY, notified);
+      void emitDesktopNotch(note.title || "Upcoming reminder", ["In 5 minutes"], note.id);
+    } else if (preDelay > 0 && preDelay <= 2_147_000_000) {
+      timers.set(
+        `${note.id}:pre5`,
+        setTimeout(() => {
+          const cur = notesService.get(note.id);
+          if (cur?.reminder && cur.status !== "completed" && cur.status !== "archived") {
+            const sent = readSet(NOTIFIED_KEY);
+            if (sent[preKey] !== true) {
+              sent[preKey] = true;
+              writeSet(NOTIFIED_KEY, sent);
+              void emitDesktopNotch(cur.title || "Upcoming reminder", ["In 5 minutes"], cur.id);
+            }
+          }
+        }, preDelay),
+      );
     }
     const delay = Math.min(due - now, 2_147_000_000);
     timers.set(

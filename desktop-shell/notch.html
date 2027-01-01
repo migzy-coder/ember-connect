@@ -640,7 +640,13 @@ async function applyState(next) {
     voice?.pause();
     voice = media.audio ? new Audio(media.audio) : undefined;
     if (voice) voice.onended = draw;
-    triggerPeek(next.alert_title, next.alert_items?.[0] || "Reminder due", media.photo);
+    const actions = [];
+    if (next.alert_join_url) actions.push(button("Join", () => act("open-url"), true));
+    if (next.alert_note_id) {
+      actions.push(button("Snooze", () => invoke("notch_catch_action", { kind: "snooze", id: next.alert_note_id })));
+      actions.push(button("Done", () => invoke("notch_catch_action", { kind: "done", id: next.alert_note_id }), !next.alert_join_url));
+    }
+    triggerPeek(next.alert_title, next.alert_items?.[0] || "Reminder due", media.photo, actions);
   } else if (newFile) {
     tab = "Home";
     triggerPeek("File added", next.files[0].split(/[\\/]/).pop());
