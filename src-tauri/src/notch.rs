@@ -32,6 +32,7 @@ pub struct ClipEntry {
 pub struct Data {
     clips: Vec<ClipEntry>,
     files: Vec<PathBuf>,
+    pub screenshots: Vec<crate::screenshots::ScreenshotEntry>,
     watching: bool,
     catches_seq: u64,
     #[serde(skip)]
@@ -55,6 +56,7 @@ impl Default for Data {
         Self {
             clips: Vec::new(),
             files: Vec::new(),
+            screenshots: Vec::new(),
             watching: true,
             catches_seq: 0,
             catches: Value::Null,
@@ -231,7 +233,7 @@ fn position_window(window: &WebviewWindow, mode: &str, x_offset: Option<i32>) {
     }
 }
 
-fn emit_state(app: &AppHandle) {
+pub fn emit_state(app: &AppHandle) {
     let state = app.state::<Notch>();
     let snapshot = state.0.lock().unwrap().clone();
     let _ = app.emit_to("notch", "ember:notch-state", snapshot);
@@ -383,6 +385,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     watch_clipboard(app.clone());
     watch_fullscreen(app.clone());
     crate::media::spawn(app.clone());
+    crate::screenshots::spawn(app.clone());
     Ok(())
 }
 
@@ -663,6 +666,26 @@ pub fn notch_drag_file(window: WebviewWindow, state: State<Notch>, index: usize)
 }
 
 #[tauri::command]
+pub fn notch_drag_screenshot(window: WebviewWindow, state: State<Notch>, index: usize) -> Result<(), String> {
+    if window.label() != "notch" {
+        return Err("Forbidden".into());
+    }
+    let path = {
+        let data = state.0.lock().unwrap();
+        data.screenshots.get(index).map(|s| s.path.clone()).ok_or("Screenshot not found")?
+    };
+    let icon = include_bytes!("../icons/32x32.png").to_vec();
+    let item = drag::DragItem::Files(vec![path]);
+    let image = drag::Image::Raw(icon);
+    let options = drag::Options {
+        mode: drag::DragMode::Copy,
+        ..Default::default()
+    };
+    drag::start_drag(&window, item, image, |_, _| {}, options).map_err(|e| format!("{e:?}"))?;
+    Ok(())
+}
+
+#[tauri::command]
 pub fn notch_action(
     window: WebviewWindow,
     app: AppHandle,
@@ -727,6 +750,22 @@ pub fn notch_action(
             drop(data);
             set_enabled(&app, false);
             return Ok(());
+        }
+        "reveal-screenshot" => {
+            let path = data.screenshots.get(index).ok_or("Screenshot not found")?.path.clone();
+            open::that_detached(path).map_err(|e| e.to_string())?;
+        }
+        "open-screenshots" => {
+            if let Some(dir) = crate::screenshots::screenshots_dirs().into_iter().next() {
+                open::that_detached(dir).map_err(|e| e.to_string())?;
+            }
+        }
+        "copy-screenshot" => {
+            let path = data.screenshots.get(index).ok_or("Screenshot not found")?.path.clone();
+            data.last_seen = path.to_string_lossy().to_string();
+            arboard::Clipboard::new()
+                .and_then(|mut c| c.set_text(path.to_string_lossy().to_string()))
+                .map_err(|e| e.to_string())?;
         }
         "media-toggle" | "media-next" | "media-prev" => {
             drop(data);

@@ -676,6 +676,19 @@ setInterval(() => {
   if (curTime) curTime.textContent = fmtMs(music.positionMs);
 }, 250);
 
+void listen("ember:notch-screenshot", (shot) => {
+  if (!shot) return;
+  triggerPeek(
+    "New screenshot",
+    "Drag it out, or click to open",
+    shot.thumb || "",
+    [
+      button("Copy", () => act("copy-screenshot", 0), true),
+      button("Open", () => act("reveal-screenshot", 0)),
+    ],
+  );
+});
+
 void listen("ember:notch-state", (payload) => void applyState(payload));
 void invoke("notch_state").then((initial) => applyState(initial));
 </script>
